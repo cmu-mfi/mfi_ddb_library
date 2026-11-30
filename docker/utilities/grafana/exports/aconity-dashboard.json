@@ -13,7 +13,7 @@
   "editable": true,
   "graphTooltip": 1,
   "schemaVersion": 39,
-  "version": 3,
+  "version": 5,
   "refresh": "30s",
   "time": {
     "from": "now-2m",
@@ -172,6 +172,18 @@
         "hide": 0,
         "skipUrlSync": false,
         "description": "Adapter component_id for the State subscription."
+      },
+      {
+        "name": "state_history",
+        "label": "State history filter",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0,
+        "description": "Enter part of a signal or component name to see its samples. Leave blank to see recent changes."
       },
       {
         "name": "position_component",
@@ -518,7 +530,7 @@
     },
     {
       "id": 9,
-      "title": "01 / State",
+      "title": "State",
       "type": "row",
       "gridPos": {
         "x": 0,
@@ -541,51 +553,62 @@
     },
     {
       "id": 10,
-      "title": "State | History",
-      "type": "state-timeline",
+      "title": "State | Latest readings",
+      "type": "table",
       "gridPos": {
         "x": 0,
         "y": 8,
-        "w": 16,
-        "h": 9
+        "w": 24,
+        "h": 10
       },
-      "description": "History of stored State values, grouped by metric. Values such as 0 and 1 are shown literally; no assumptions about their machine meaning are made.",
+      "description": "Most recent reading for every named signal in the selected time range. Use the column filters to find a component or signal.",
       "transparent": false,
       "fieldConfig": {
         "defaults": {
-          "noValue": "No samples",
-          "mappings": [],
-          "color": {
-            "mode": "palette-classic"
-          },
+          "noValue": "?",
           "custom": {
-            "lineWidth": 0,
-            "fillOpacity": 85,
-            "spanNulls": false,
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            }
-          },
-          "displayName": "${__field.labels.Metric}"
+            "align": "auto",
+            "filterable": true,
+            "minWidth": 70
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Latest value"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Last sample"
+              }
+            ]
+          }
+        ]
       },
       "options": {
-        "alignValue": "left",
-        "mergeValues": true,
-        "rowHeight": 0.8,
-        "showValue": "auto",
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "Component",
+            "desc": false
+          }
+        ]
       },
       "datasource": {
         "type": "yesoreyeram-infinity-datasource",
@@ -605,7 +628,7 @@
             "body_content_type": "application/json",
             "data": "{\n  \"user_id\": ${rws_user:doublequote},\n  \"user_domain\": ${rws_domain:doublequote},\n  \"trial_uuid\": ${trial_uuid:doublequote},\n  \"time_start\": \"${__from:date:iso}\",\n  \"time_end\": \"${__to:date:iso}\",\n  \"data_format\": \"json\"\n}"
           },
-          "root_selector": "[\n  (.data.data // {}) | to_entries[]\n  | .key as $_topic\n  | ($_topic | split(\"/\")) as $_segments\n  | select($_segments[0] == \"mfi-v1.0-historian\"\n        and $_segments[1] == ${enterprise:doublequote}\n        and $_segments[2] == ${site:doublequote})\n  | (if $_segments[3] == ${state_component:doublequote} then \"State\"\n     elif $_segments[3] == ${position_component:doublequote} then \"Positioning\"\n     elif $_segments[3] == ${task_component:doublequote} then \"Task\"\n     else empty end) as $_kind\n  | ($_segments[4:] | join(\"/\") | sub(\"^(DATA/)+\"; \"\")) as $_metric\n  | select($_metric | test(\"^data($|/|_)\"))\n  | select($_metric | test(\"(^|/)(topic|report|ts|timestamp|_timestamp_db)$\") | not)\n  | .value[] | select(.value != null and (.timestamp | type == \"string\"))\n  | select($_kind != \"Positioning\" or (.value | type == \"number\"))\n  | {\n      time: (.timestamp | if endswith(\"Z\") then . else . + \"Z\" end),\n      kind: $_kind,\n      metric: $_metric,\n      value: (.value | tostring),\n      number: (.value | if type == \"number\" then . else null end),\n      topic: $_topic\n    }\n] | sort_by((.time | sub(\"Z$\"; \"\")), .metric)",
+          "root_selector": "def without_timestamp_suffix: sub(\"Z$\"; \"\");\ndef component_key: [.time, .group] | tojson;\ndef standard_fields:\n  {\n    time, kind, metric, topic,\n    component: \"\",\n    signal: (.metric | sub(\"^data/data/\"; \"\")),\n    value: (.raw | tostring),\n    number: (.raw | if type == \"number\" then . else null end)\n  };\n\n[\n    (.data.data // {}) | to_entries[]\n    | .key as $_topic\n    | ($_topic | split(\"/\")) as $_segments\n    | select($_segments[0] == \"mfi-v1.0-historian\"\n          and $_segments[1] == ${enterprise:doublequote}\n          and $_segments[2] == ${site:doublequote})\n    | (if $_segments[3] == ${state_component:doublequote} then \"State\"\n       elif $_segments[3] == ${position_component:doublequote} then \"Positioning\"\n       elif $_segments[3] == ${task_component:doublequote} then \"Task\"\n       else empty end) as $_kind\n    | ($_segments[4:] | join(\"/\") | sub(\"^(DATA/)+\"; \"\")) as $_metric\n    | select($_metric | test(\"^data($|/|_)\"))\n    | select($_metric | test(\"(^|/)(topic|report|ts|timestamp|_timestamp_db)$\") | not)\n    | .value[] | select(.value != null and (.timestamp | type == \"string\"))\n    | select($_kind != \"Positioning\" or (.value | type == \"number\"))\n    | {\n        time: (.timestamp | if endswith(\"Z\") then . else . + \"Z\" end),\n        kind: $_kind,\n        metric: $_metric,\n        raw: .value,\n        topic: $_topic\n      }\n  ] as $_rows\n| [\n    $_rows[] | select(.kind == \"State\")\n    | . as $_row\n    | (.metric | capture(\"^data/(?<group>data_[0-9]+)(?:/(?<field>data_[0-9]+))?/(?<property>cid|name|type|value)$\")) as $_path\n    | $_row + $_path\n  ] as $_state\n| ([$_state[] | select(.property == \"cid\") | {key: component_key, value: .raw}] | from_entries) as $_components\n| [\n    (\n      $_rows[] | select(.kind != \"State\"\n        or (.metric != \"data/id\" and (.metric | test(\"^data($|/[^/]+$)\"))))\n      | standard_fields\n    ),\n    (\n      [$_state[] | select(.property != \"cid\")]\n      | group_by([.time, .group, .field])[]\n      | (map({key: .property, value: .raw}) | from_entries) as $_reading\n      | .[0] as $_sample\n      | $_components[($_sample | component_key)] as $_component\n      | select(($_component | type) == \"string\" and ($_reading.name | type) == \"string\" and $_reading.value != null)\n      | ($_reading.type == \"bool\" and (\n           $_reading.value == 0 or $_reading.value == 1\n           or $_reading.value == false or $_reading.value == true\n         )) as $_flag\n      | {\n          time: $_sample.time,\n          kind: \"State\",\n          metric: ($_component + \" / \" + $_reading.name),\n          component: $_component,\n          signal: $_reading.name,\n          value: (if $_flag then\n                    (if $_reading.value == 1 or $_reading.value == true then \"True\" else \"False\" end)\n                  else\n                    ($_reading.value | tostring)\n                  end)\n        }\n    )\n  ] as $_readings\n| (${state_history:doublequote} | ascii_downcase | gsub(\"^\\\\s+|\\\\s+$\"; \"\")) as $_search\n| [\n    ($_readings[] | select(.kind != \"State\")),\n    (\n      [$_readings[] | select(.kind == \"State\")]\n      | group_by(.metric)[]\n      | sort_by(.time | without_timestamp_suffix) as $_samples\n      | range(0; $_samples | length) as $_index\n      | $_samples[$_index] as $_sample\n      | (if $_index > 0 then $_samples[$_index - 1].value else null end) as $_previous\n      | $_sample + {\n          previous: $_previous,\n          latest: (if $_index == ($_samples | length) - 1 then \"yes\" else \"no\" end),\n          history: (\n            if $_search == \"\" then\n              if $_previous != null and $_previous != $_sample.value then \"yes\" else \"no\" end\n            else\n              if ($_sample.metric | ascii_downcase | contains($_search)) then \"yes\" else \"no\" end\n            end\n          )\n        }\n    )\n  ]\n| sort_by((.time | without_timestamp_suffix), .metric)",
           "columns": [
             {
               "selector": "time",
@@ -636,6 +659,31 @@
               "selector": "topic",
               "text": "Topic",
               "type": "string"
+            },
+            {
+              "selector": "component",
+              "text": "Component",
+              "type": "string"
+            },
+            {
+              "selector": "signal",
+              "text": "Signal",
+              "type": "string"
+            },
+            {
+              "selector": "previous",
+              "text": "Previous value",
+              "type": "string"
+            },
+            {
+              "selector": "latest",
+              "text": "Latest",
+              "type": "string"
+            },
+            {
+              "selector": "history",
+              "text": "History",
+              "type": "string"
             }
           ],
           "filters": [],
@@ -658,10 +706,19 @@
                     "value": "State"
                   }
                 }
+              },
+              {
+                "fieldName": "Latest",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "yes"
+                  }
+                }
               }
             ],
-            "type": "include",
-            "match": "all"
+            "match": "all",
+            "type": "include"
           }
         },
         {
@@ -669,58 +726,60 @@
           "options": {
             "include": {
               "names": [
-                "Time",
-                "Metric",
-                "Value"
+                "Component",
+                "Signal",
+                "Value",
+                "Time"
               ]
             }
           }
         },
         {
-          "id": "partitionByValues",
+          "id": "organize",
           "options": {
-            "fields": [
-              "Metric"
-            ],
-            "keepFields": false
+            "excludeByName": {},
+            "indexByName": {
+              "Component": 0,
+              "Signal": 1,
+              "Value": 2,
+              "Time": 3
+            },
+            "renameByName": {}
           }
         }
       ]
     },
     {
       "id": 11,
-      "title": "State | Latest values",
+      "title": "State | History",
       "type": "table",
       "gridPos": {
-        "x": 16,
-        "y": 8,
-        "w": 8,
-        "h": 9
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 8
       },
-      "description": "Last reported value for each State metric in the selected range.",
+      "description": "Changes in the selected time range. Enter a signal or component in State history filter to see matching samples.",
       "transparent": false,
       "fieldConfig": {
         "defaults": {
-          "noValue": "No samples",
-          "mappings": [],
+          "noValue": "No matching State history",
           "custom": {
             "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            },
-            "inspect": true
+            "filterable": true,
+            "minWidth": 70
           }
         },
         "overrides": [
           {
             "matcher": {
-              "id": "byRegexp",
-              "options": "Value.*"
+              "id": "byName",
+              "options": "Value"
             },
             "properties": [
               {
                 "id": "displayName",
-                "value": "Latest in range"
+                "value": "Reading"
               }
             ]
           }
@@ -729,10 +788,11 @@
       "options": {
         "showHeader": true,
         "cellHeight": "sm",
+        "enablePagination": true,
         "sortBy": [
           {
-            "displayName": "Metric",
-            "desc": false
+            "displayName": "Time",
+            "desc": true
           }
         ]
       },
@@ -764,37 +824,58 @@
                     "value": "State"
                   }
                 }
+              },
+              {
+                "fieldName": "History",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "yes"
+                  }
+                }
               }
             ],
-            "type": "include",
-            "match": "all"
+            "match": "all",
+            "type": "include"
           }
         },
         {
-          "id": "groupBy",
+          "id": "filterFieldsByName",
           "options": {
-            "fields": {
-              "Metric": {
-                "operation": "groupby"
-              },
-              "Value": {
-                "operation": "aggregate",
-                "aggregations": [
-                  "lastNotNull"
-                ]
-              }
+            "include": {
+              "names": [
+                "Time",
+                "Component",
+                "Signal",
+                "Previous value",
+                "Value"
+              ]
             }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "Time": 0,
+              "Component": 1,
+              "Signal": 2,
+              "Previous value": 3,
+              "Value": 4
+            },
+            "renameByName": {}
           }
         }
       ]
     },
     {
       "id": 19,
-      "title": "02 / Positioning",
+      "title": "Positioning",
       "type": "row",
       "gridPos": {
         "x": 0,
-        "y": 17,
+        "y": 26,
         "w": 24,
         "h": 1
       },
@@ -817,7 +898,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 27,
         "w": 16,
         "h": 9
       },
@@ -933,7 +1014,7 @@
       "type": "table",
       "gridPos": {
         "x": 16,
-        "y": 18,
+        "y": 27,
         "w": 8,
         "h": 9
       },
@@ -1030,11 +1111,11 @@
     },
     {
       "id": 29,
-      "title": "03 / Task reports",
+      "title": "Tasks",
       "type": "row",
       "gridPos": {
         "x": 0,
-        "y": 27,
+        "y": 36,
         "w": 24,
         "h": 1
       },
@@ -1053,11 +1134,11 @@
     },
     {
       "id": 30,
-      "title": "task | Reported values",
+      "title": "Task | Recent reports",
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 28,
+        "y": 37,
         "w": 24,
         "h": 10
       },
@@ -1065,29 +1146,14 @@
       "transparent": false,
       "fieldConfig": {
         "defaults": {
-          "noValue": "No samples",
-          "mappings": [],
+          "noValue": "?",
           "custom": {
             "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            },
-            "inspect": true
+            "filterable": true,
+            "minWidth": 70
           }
         },
         "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Time"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 220
-              }
-            ]
-          },
           {
             "matcher": {
               "id": "byName",
@@ -1095,20 +1161,20 @@
             },
             "properties": [
               {
-                "id": "custom.width",
-                "value": 360
+                "id": "displayName",
+                "value": "Reported field"
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Topic"
+              "options": "Value"
             },
             "properties": [
               {
-                "id": "custom.width",
-                "value": 430
+                "id": "displayName",
+                "value": "Reading"
               }
             ]
           }
@@ -1117,15 +1183,13 @@
       "options": {
         "showHeader": true,
         "cellHeight": "sm",
+        "enablePagination": true,
         "sortBy": [
           {
             "displayName": "Time",
             "desc": true
           }
-        ],
-        "footer": {
-          "show": false
-        }
+        ]
       },
       "datasource": {
         "type": "datasource",
@@ -1157,8 +1221,8 @@
                 }
               }
             ],
-            "type": "include",
-            "match": "all"
+            "match": "all",
+            "type": "include"
           }
         },
         {
@@ -1168,10 +1232,21 @@
               "names": [
                 "Time",
                 "Metric",
-                "Value",
-                "Topic"
+                "Value"
               ]
             }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "Time": 0,
+              "Metric": 1,
+              "Value": 2
+            },
+            "renameByName": {}
           }
         }
       ]
@@ -1182,7 +1257,7 @@
       "type": "text",
       "gridPos": {
         "x": 0,
-        "y": 38,
+        "y": 47,
         "w": 24,
         "h": 4
       },
@@ -1197,7 +1272,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Trial missing?** Check that the RWS user and domain are registered and that the metadata connector stored the trial. Choose the trial by its name and start time.\n\n**No samples?** Check the enterprise, site, component IDs, and time range. Use adapter type data for Positioning and event for task.\n\nThe panels share one RWS Type 2 response. Start with a two-minute range for raw history."
+        "content": "**State history:** Search for a signal or component to see its samples, or leave the filter blank to see changes. Latest readings are scoped to the dashboard time range.\n\n**Missing readings?** Check the selected trial, time range, and component IDs. Positioning uses adapter type data and task uses event."
       }
     }
   ],
