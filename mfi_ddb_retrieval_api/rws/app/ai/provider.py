@@ -63,6 +63,8 @@ class ModelProvider:
         }
         if tools:
             payload["tools"] = tools
+        if self.settings.chat_reasoning_effort:
+            payload["reasoning_effort"] = self.settings.chat_reasoning_effort
         response = await self.client.post("chat/completions", json=payload)
         response.raise_for_status()
         return response.json()["choices"][0]["message"]

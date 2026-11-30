@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.ai.auth import principal
 from app.ai.content import numeric_summary, utc
+from app.services.dws_agent import topic_matches, trial_data_topic
 from fastapi.encoders import jsonable_encoder
 
 
@@ -61,16 +62,34 @@ class AIService:
             or end < start
             or end - start > timedelta(days=1)
         ):
-            raise ValueError("Select a time window inside the trial, at most 24 hours")
+            raise ValueError(
+                "Select a time window inside the trial, at most 24 hours. "
+                f"Allowed interval: {birth.isoformat()} to {death.isoformat()}. "
+                "Omit time_start and time_end to read the recorded interval (up to 24 hours)."
+            )
         declared = trial.get("data_topics") or []
         selected = declared if topics is None else topics
+        def in_scope(topic):
+            if topic in declared:
+                return True
+            # A concrete signal may narrow a declared wildcard, never broaden it.
+            return not any(part in {"+", "#"} for part in topic.split("/")) and any(
+                topic_matches(trial_data_topic(pattern), topic) for pattern in declared
+            )
+
         if len(selected) > self.settings.max_topics or any(
-            topic not in declared for topic in selected
+            not in_scope(topic) for topic in selected
         ):
             raise ValueError(
-                "Select only the trial's declared topics, within DDB_AI_MAX_TOPICS"
+                "Select full declared topics, or concrete signals inside their wildcard scope. "
+                "Do not pass short signal names. Omit topics to read the trial's declared topics: "
+                + ", ".join(declared)
             )
-        selected = [topic for topic in selected if "blob" not in topic.split("/")[0]]
+        selected = [
+            trial_data_topic(topic)
+            for topic in selected
+            if "blob" not in topic.split("/")[0]
+        ]
         data = await asyncio.to_thread(
             self.dws.get_data_bounded,
             selected,

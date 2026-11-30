@@ -21,6 +21,7 @@ from app.ai.repository import Repository
 from app.ai.sync import SyncCoordinator
 from main import create_app
 from psycopg2 import sql
+from psycopg2.extensions import parse_dsn
 
 
 @pytest.fixture
@@ -37,7 +38,9 @@ def repository(monkeypatch):
                 sql.Identifier(name)
             )
         )
-    params = {**admin.get_dsn_parameters(), "dbname": name}
+    # get_dsn_parameters deliberately omits passwords; keep supplied credentials
+    # when connecting to the disposable database on a password-protected server.
+    params = {**admin.get_dsn_parameters(), **parse_dsn(dsn), "dbname": name}
     settings = replace(
         Settings(),
         embedding_model="test-embedding",

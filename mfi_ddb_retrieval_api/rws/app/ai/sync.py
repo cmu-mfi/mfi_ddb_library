@@ -4,7 +4,7 @@ import asyncio
 import logging
 
 from app.ai.content import prepare_chunks
-from app.services.dws_agent import topic_matches
+from app.services.dws_agent import topic_matches, trial_data_topic
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ class SyncCoordinator:
 
     async def index_trial(self, trial, token):
         topics = [
-            topic
+            trial_data_topic(topic)
             for topic in trial.get("data_topics") or []
             if "blob" not in topic.split("/")[0]
         ]

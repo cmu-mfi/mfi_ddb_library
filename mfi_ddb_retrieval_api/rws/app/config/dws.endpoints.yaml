@@ -8,6 +8,6 @@ services:
     topic_families:
     - mfi-v1.0-historian
   cfs_service:
-    url: mfi-blob-dws:50051
+    url: mfi-blob-dws:50053
     topic_families:
     - mfi-v1.0-blob

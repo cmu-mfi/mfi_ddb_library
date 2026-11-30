@@ -4,6 +4,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
@@ -46,10 +47,17 @@ def create_mcp(service):
     ) -> dict[str, Any]:
         """Read an accessible trial's measurements and exact backend statistics. Max window: 24 hours.
 
-        Use ISO 8601 timestamps. Topics must be selected from discover_trials results.
+        trial_uuid must be a UUID from discover_trials, never a trial name. If only
+        a name is known, call discover_trials first. Use ISO 8601 timestamps.
+        Topics must be fully qualified declared topics from discover_trials, or
+        concrete signals under a declared wildcard. Never pass short field names
+        like data/temperature. Omit topics to read all declared topics.
         Numeric summaries cover the fetched window; returned raw samples are bounded.
         """
-        return await service.read_trial(str(trial_uuid), time_start, time_end, topics)
+        try:
+            return await service.read_trial(str(trial_uuid), time_start, time_end, topics)
+        except ValueError as error:
+            raise ToolError(str(error)) from None
 
     @server.tool(annotations=READ_ONLY, structured_output=True)
     async def search_experiments(

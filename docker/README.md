@@ -103,6 +103,12 @@ docker compose --profile '*' down -v
 > [!NOTE]
 > For more step-by-step info about how to use the MFI_DDB stack using the docker services, refer to the ["Getting Started Guide"](./GettingStarted.md)
 
+For the optional RAG/MCP assistant, follow the [AI setup guide](../mfi_ddb_retrieval_api/rws/AI.md).
+Start RWS and MDS using both the base Compose file and `ai/compose.ai.yaml`, with
+your private AI environment file. Starting the base stack alone does not enable
+the assistant. Completed simulator trials are indexed after the settling delay;
+fresh measurement reads are available through the MCP tools.
+
 
 ### Build from source
 
@@ -164,6 +170,13 @@ The following sections organize the services by their Docker profiles for easier
 
     - `grafana` — Grafana dashboard for monitoring and visualization
     - `mock-mqtt-publisher` — Mock MQTT publisher with configurable settings
+
+      The ESP-style simulator publishes to the local `mqtt-broker` service on
+      `admin/feeds/avroom/telemetry`. To ingest these readings, create an MQTT
+      adapter in the Data Adapter App that subscribes to this topic and streams
+      to the local broker using the `historian` topic family and enterprise `CMU`.
+      The simulator publishes raw telemetry; the adapter creates DDB payloads
+      and the trial birth/death metadata used by retrieval and RAG synchronization.
 
 * **Profile: `dev-tools` — Development & Management Tools**
 

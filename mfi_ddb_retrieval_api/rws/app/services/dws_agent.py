@@ -1,5 +1,6 @@
 import copy
 import logging
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -37,6 +38,24 @@ def topic_matches(pattern, topic):
     return len(wanted) == len(actual)
 
 
+def trial_data_topic(topic):
+    """Resolve the MQTT streamer's declared KV component to its data channel.
+
+    MDS records component roots for the standard KV streamer. KV DWS stores
+    readings under <component>/data. Keep explicit data channels and wildcard
+    filters unchanged; do not broaden a trial's scope to sibling components.
+    """
+    family = topic.split("/", 1)[0]
+    if (
+        re.fullmatch(r"mfi-v\d+\.\d+-kv", family)
+        and "/" in topic
+        and not any(part in {"+", "#"} for part in topic.split("/"))
+        and not topic.endswith("/data")
+    ):
+        return topic.rstrip("/") + "/data"
+    return topic
+
+
 class __DwsAgent:
     def __init__(self, cfg_file:str = "dws.endpoints.yaml"):
         current_dir = Path(__file__).parent
@@ -68,6 +87,7 @@ class __DwsAgent:
             
         topic_family_map = {}
         for topic in topics:
+            topic = trial_data_topic(topic)
             topic_family = topic.split("/")[0]
             topic_family_map[topic_family] = topic_family_map.get(topic_family, []) + [topic]
         

@@ -5,9 +5,13 @@ services:
     build:
       context: ./ai
       dockerfile: Dockerfile.pgvector
+      platforms:
+        - linux/amd64
 
   rws-app:
     build:
+      platforms:
+        - linux/amd64
       args:
         INSTALL_AI: "true"
     secrets:
@@ -22,6 +26,7 @@ services:
       DDB_AI_EMBEDDING_MODEL: ${DDB_AI_EMBEDDING_MODEL:-nomic-embed-text}
       DDB_AI_EMBEDDING_DIMENSIONS: ${DDB_AI_EMBEDDING_DIMENSIONS:-768}
       DDB_AI_CHAT_MODEL: ${DDB_AI_CHAT_MODEL:-}
+      DDB_AI_CHAT_REASONING_EFFORT: ${DDB_AI_CHAT_REASONING_EFFORT:-}
       DDB_AI_SYNC_ENABLED: ${DDB_AI_SYNC_ENABLED:-true}
       DDB_AI_POLL_SECONDS: ${DDB_AI_POLL_SECONDS:-30}
       DDB_AI_SETTLE_SECONDS: ${DDB_AI_SETTLE_SECONDS:-30}

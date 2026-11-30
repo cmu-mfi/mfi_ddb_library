@@ -2,8 +2,10 @@ import json
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
 
 import httpx2
+import httpx
 import pytest
 from app.ai.assistant import Assistant
 from app.ai.auth import current_principal, principal
@@ -165,6 +167,60 @@ async def test_chat_executes_actual_mcp_tools_and_returns_citations():
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("matches", [0, 1, 2])
+async def test_assistant_resolves_only_one_accessible_exact_trial_name(matches):
+    identifier = str(uuid4())
+
+    class NamedService(Service):
+        async def discover(self, query, *args):
+            assert query == "named experiment"
+            return {"trials": [{"uuid": identifier, "trial_name": query} for _ in range(matches)]}
+
+    server = create_mcp(NamedService())
+    assistant = Assistant(server, None, Settings())
+    trace = []
+    async with Client(server) as client:
+        args = await assistant._resolve_trial(client, "read_trial", {"trial_uuid": "named experiment"}, trace)
+        assert args["trial_uuid"] == (identifier if matches == 1 else "named experiment")
+        assert trace[0]["tool"] == "discover_trials"
+        trace.clear()
+        assert (await assistant._resolve_trial(client, "read_trial", {"trial_uuid": identifier}, trace))["trial_uuid"] == identifier
+        assert trace == []
+
+
+@pytest.mark.anyio
+async def test_assistant_retries_validation_error_once_and_preserves_explicit_user_scope():
+    identifier = str(uuid4())
+
+    class WindowService(Service):
+        async def read_trial(self, trial_uuid, time_start, time_end, topics):
+            if time_start:
+                raise ValueError("Select a time window inside the trial, at most 24 hours")
+            return {
+                "trial_uuid": trial_uuid, "time_start": "2026-01-01T00:00:00Z", "time_end": "2026-01-01T01:00:00Z",
+                "signals": {"temperature": {"summary": {"mean": 10}}}
+            }
+
+    def call(args):
+        return {"role": "assistant", "content": None, "tool_calls": [{"id": "read", "type": "function", "function": {"name": "read_trial", "arguments": json.dumps(args)}}]}
+
+    provider = SimpleNamespace(complete=AsyncMock(side_effect=[
+        call({"trial_uuid": identifier, "time_start": "2020-01-01T00:00:00Z"}),
+        {"role": "assistant", "content": "Please provide dates."},
+        call({"trial_uuid": identifier}),
+        {"role": "assistant", "content": "The mean was 10."},
+    ]))
+    result = await Assistant(create_mcp(WindowService()), provider, Settings()).chat("Mean temperature for this trial?")
+    assert result["answer"].startswith("The mean was 10.")
+    assert identifier in result["answer"]
+    assert result["citations"][0]["kind"] == "fresh_measurements"
+    assert result["citations"][0]["time_start"] == "2026-01-01T00:00:00Z"
+    assert len(result["tool_results"]) == 2
+    retry_messages = provider.complete.call_args_list[2].args[0]
+    assert any("preserve it" in message["content"] for message in retry_messages if message["role"] == "user")
+
+
+@pytest.mark.anyio
 async def test_model_that_skips_tools_is_given_retrieved_evidence():
     provider = SimpleNamespace(
         complete=AsyncMock(return_value={"role": "assistant", "content": "Answer"})
@@ -185,6 +241,18 @@ def test_ai_is_optional_and_existing_endpoints_are_registered():
         assert client.get("/").json()["ai_enabled"] is False
         assert client.get("/mfi-ddb/type0").status_code == 200
         assert client.get("/mfi-ddb/ai/ui").status_code == 404
+
+
+def test_chat_provider_timeout_inside_real_mcp_client_returns_502(client):
+    provider = SimpleNamespace(complete=AsyncMock(side_effect=httpx.ReadTimeout("model stalled")))
+    client.app.state.ai.assistant = Assistant(create_mcp(Service()), provider, Settings())
+    response = client.post(
+        "/mfi-ddb/ai/chat",
+        headers={"Authorization": f"Bearer {ALICE}"},
+        json={"question": "temperature?"},
+    )
+    assert response.status_code == 502
+    assert "Model provider unavailable" in response.json()["detail"]
 
 
 @pytest.mark.anyio

@@ -1,5 +1,5 @@
 mqtt:
-  broker: "test.mosquitto.org"
+  broker: "mqtt-broker"
   port: 1883
   topic: "admin/feeds/avroom/telemetry"
   client_id: "mock-esp32"

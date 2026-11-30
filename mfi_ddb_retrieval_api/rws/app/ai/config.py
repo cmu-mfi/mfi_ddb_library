@@ -22,6 +22,7 @@ class Settings:
     embedding_model: str = "nomic-embed-text"
     embedding_dimensions: int = 768
     chat_model: str = ""
+    chat_reasoning_effort: str = ""
     pg_config: str = "pg_database.ini"
     sync_enabled: bool = True
     poll_seconds: int = 30
@@ -72,6 +73,7 @@ class Settings:
             "API_KEY": "api_key",
             "EMBEDDING_MODEL": "embedding_model",
             "CHAT_MODEL": "chat_model",
+            "CHAT_REASONING_EFFORT": "chat_reasoning_effort",
             "PG_CONFIG": "pg_config",
         }
         for suffix, name in names.items():

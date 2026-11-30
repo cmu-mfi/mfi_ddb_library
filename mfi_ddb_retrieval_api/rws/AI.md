@@ -70,10 +70,53 @@ to the RWS image. It does not start a model server or download model weights.
    token file. Check the connection, search indexed experiments, or ask a question.
    The token is kept in page memory and sent as an Authorization bearer header.
 
+For a local Qwen3 chat model on Ollama, set `DDB_AI_CHAT_REASONING_EFFORT=none`
+in the private environment file. This leaves the answer budget available for tool
+calls and the final response. Otherwise a thinking model may exhaust the token
+budget before returning either. The setting is optional and forwarded as the
+provider's `reasoning_effort` parameter; leave it empty for models/providers that
+do not support it. See [Ollama's compatibility documentation](https://github.com/ollama/ollama/blob/main/docs/api/openai-compatibility.mdx).
+
+Size the local model's context for tool results as well as the answer. Ollama's
+small default context can truncate a trial response. For example, create a
+dedicated model configuration from existing weights:
+
+```text
+FROM gemma4:e4b
+PARAMETER num_ctx 16384
+```
+
+Save that as a `Modelfile`, run `ollama create mfi-ddb-chat -f Modelfile`, and set
+`DDB_AI_CHAT_MODEL=mfi-ddb-chat`. This reuses the installed model weights.
+Longer conversations may still need a larger context or narrower trial/topic
+requests; choose a context size that fits the host's available memory.
+
 The existing MDS tables must have been initialized by the metadata connector.
 If RWS starts before those tables exist, restart RWS after connector initialization.
 AI startup creates only the `vector` extension and the `ddb_ai` schema/tables.
 Keep your normal database backup procedure when changing an existing deployment.
+
+## OpenRouter instead of local models
+
+Both model operations use the configured compatible HTTP endpoint, so no code
+change or local model server is required for OpenRouter. Copy
+`docker/ai/ai.openrouter.env.example` to a private environment file, set the existing
+DDB token-file path and your OpenRouter key, and use that file with the same
+Compose overlay. The example uses `openai/gpt-4.1-mini` for tool-capable chat and
+`openai/text-embedding-3-small` for 1536-dimensional embeddings. Leave the local
+Ollama reasoning setting empty. Model requests use your OpenRouter account.
+See the [chat API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request)
+and [embedding API](https://openrouter.ai/docs/api/api-reference/embeddings/submit-an-embedding-request).
+
+When switching from an existing embedding model, stop RWS, back up MDS, and
+archive the old `ddb_ai` schema under a unique name before restarting. For example,
+`ALTER SCHEMA ddb_ai RENAME TO ddb_ai_ollama_backup;` preserves the old index and
+sync state. Use an unused backup name and retain the old private model settings
+for rollback. RWS creates a new `ddb_ai` schema and reindexes completed trials using
+the configured model. Original trial metadata and measurement tables remain in
+place. Do not update only the stored embedding signature or mix old vectors with
+new query embeddings. For a rollback, stop RWS, archive the new schema, restore
+the previous schema name and model settings, then restart RWS.
 
 ## Local development
 
@@ -98,6 +141,13 @@ edit `app/config/pg_database.ini`. The PostgreSQL server needs pgvector installe
 Set `app/config/dws.endpoints.yaml` to reachable gRPC host/port pairs; metadata DB
 connections are not gRPC DWS endpoints. AI data reads use per-topic requests,
 deadlines, fresh cursors per source, and explicit page/point limits.
+Standard MQTT KV trial metadata lists component roots. The AI reader resolves
+each root to its `/data` channel without expanding access to other components;
+historian topic filters and explicit KV `/data` topics are preserved.
+For `read_trial`, select a full declared topic or a concrete signal inside a
+declared wildcard (for example, replace `/esp32/#` with `/esp32/data/temperature`).
+Short field names are rejected with guidance; broader filters and other
+components remain inaccessible. Omitting `topics` reads the declared scope.
 
 ## Interfaces
 

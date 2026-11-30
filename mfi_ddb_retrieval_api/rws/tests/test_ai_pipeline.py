@@ -1,4 +1,5 @@
 import asyncio
+import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -14,7 +15,7 @@ from app.ai.mcp_server import create_mcp
 from app.ai.provider import ModelProvider
 from app.ai.service import AIService
 from app.ai.sync import SyncCoordinator
-from app.services.dws_agent import DwsReadError, __DwsAgent
+from app.services.dws_agent import DwsReadError, __DwsAgent, trial_data_topic
 from app.utils.dws.gen.models_pb2 import Datapoint
 from app.utils.dws.gen.service_pb2 import GetDataRangeResponse
 from mcp import Client
@@ -38,6 +39,77 @@ def points():
         {"timestamp": "2026-01-01T00:00:01Z", "value": 0},
         {"timestamp": "2026-01-01T00:00:02Z", "value": 20},
     ]
+
+
+@pytest.mark.parametrize("topic,expected", [
+    ("mfi-v1.0-kv/CMU/site/esp32", "mfi-v1.0-kv/CMU/site/esp32/data"),
+    ("mfi-v1.0-kv/CMU/site/esp32/data", "mfi-v1.0-kv/CMU/site/esp32/data"),
+    ("mfi-v1.0-kv/CMU/site/esp32/#", "mfi-v1.0-kv/CMU/site/esp32/#"),
+    ("mfi-v1.0-historian/CMU/site/esp32/#", "mfi-v1.0-historian/CMU/site/esp32/#"),
+    ("kv/temperature", "kv/temperature"),
+])
+def test_trial_topic_resolution_stays_inside_declared_component(topic, expected):
+    assert trial_data_topic(topic) == expected
+
+
+@pytest.mark.anyio
+async def test_kv_component_metadata_supports_sync_and_authorized_reads():
+    t = trial()
+    root = "mfi-v1.0-kv/CMU/site/esp32"
+    t["data_topics"] = [root]
+    repo, dws = Mock(), Mock()
+    repo.trial.return_value = t
+    repo.is_current.return_value = True
+    dws.get_data_bounded.return_value = {root + "/data": points()}
+    coordinator = SyncCoordinator(repo, dws, None, Settings())
+    await coordinator.index_trial(t, "lease")
+    assert dws.get_data_bounded.call_args.args[0] == [root + "/data"]
+    repo.complete.assert_called_once()
+    token = current_principal.set(Principal("alice", "lab"))
+    try:
+        result = await AIService(repo, dws, None, Settings()).read_trial(t["uuid"])
+        assert result["signals"][root + "/data"]["summary"]["mean"] == 10
+        assert dws.get_data_bounded.call_args.args[0] == [root + "/data"]
+        with pytest.raises(ValueError, match="declared topics"):
+            await AIService(repo, dws, None, Settings()).read_trial(
+                t["uuid"], topics=["mfi-v1.0-kv/CMU/site/another-component"]
+            )
+    finally:
+        current_principal.reset(token)
+
+
+@pytest.mark.anyio
+async def test_read_can_narrow_wildcard_but_cannot_escape_trial_scope():
+    root = "mfi-v1.0-historian/CMU/site/esp32"
+    t = trial()
+    t["data_topics"] = [root + "/#"]
+    repo, dws = Mock(), Mock()
+    repo.trial.return_value = t
+    dws.get_data_bounded.return_value = {root + "/data/temperature": points()}
+    service = AIService(repo, dws, None, Settings())
+    context = current_principal.set(Principal("alice", "lab"))
+    try:
+        result = await service.read_trial(t["uuid"], topics=[root + "/data/temperature"])
+        assert result["signals"][root + "/data/temperature"]["summary"]["mean"] == 10
+        for topic in ["data/temperature", "mfi-v1.0-historian/CMU/site/#", root + "-other/data/temperature"]:
+            dws.get_data_bounded.reset_mock()
+            with pytest.raises(ValueError, match="full declared topics"):
+                await service.read_trial(t["uuid"], topics=[topic])
+            dws.get_data_bounded.assert_not_called()
+        async with Client(create_mcp(service)) as client:
+            result = await client.call_tool("read_trial", {"trial_uuid": t["uuid"], "topics": ["data/temperature"]})
+            assert result.is_error
+            assert root + "/#" in "".join(item.text for item in result.content if item.type == "text")
+    finally:
+        current_principal.reset(context)
+
+
+def test_legacy_kv_read_resolves_component_data_channel():
+    obj = __DwsAgent.__new__(__DwsAgent)
+    obj.config = {"mfi-v1.0-kv": [{"url": "kv:50051", "name": "kv"}]}
+    with patch.object(obj, "_call_dws_server", return_value=GetDataRangeResponse()) as call:
+        assert obj.get_data(["mfi-v1.0-kv/CMU/site/esp32"], "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z") == {}
+    assert call.call_args.args[1].topic == "mfi-v1.0-kv/CMU/site/esp32/data"
 
 
 def test_configuration_is_explicit(monkeypatch):
@@ -126,6 +198,27 @@ async def test_embedding_provider_reorders_results_and_checks_dimensions():
     with pytest.raises(ValueError, match="incomplete"):
         await provider.embed(["one"])
     await provider.close()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("effort", ["", "none"])
+async def test_chat_reasoning_control_is_optional_for_compatible_providers(effort):
+    def handler(request):
+        body = json.loads(request.content)
+        if effort:
+            assert body["reasoning_effort"] == effort
+        else:
+            assert "reasoning_effort" not in body
+        return httpx.Response(200, json={"choices": [{"message": {
+            "role": "assistant", "content": "Mean temperature was 25.52."
+        }}]})
+
+    client = httpx.AsyncClient(base_url="http://model/", transport=httpx.MockTransport(handler))
+    provider = ModelProvider(replace(Settings(), chat_model="local", chat_reasoning_effort=effort), client)
+    try:
+        assert (await provider.complete([{"role": "user", "content": "temperature?"}]))["content"]
+    finally:
+        await provider.close()
 
 
 @pytest.mark.anyio
