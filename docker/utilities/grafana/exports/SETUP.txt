@@ -63,12 +63,13 @@ wider range so a trial that started earlier stays selectable. The default
 chart window is two minutes with a thirty-second refresh; this keeps the
 first raw history request small.
 
-State shows the selected boolean flags on a timeline and the latest
-value for each named signal in a table. Enter comma-separated signal
-names in State flags to choose what appears in the timeline.
+State shows the latest value and timestamp for every named signal in
+the selected time range. Use a table column filter to find a component
+or signal. State History shows changes by default. Enter part of a
+component or signal name in State history filter to see all its samples.
 Positioning charts numeric values and shows the last numeric value per
 metric. Confirm units on the machine before labeling the fields.
-Task shows each stored sample with time, metric, value, and topic.
+Task shows recent reports by time, reported field, and value.
 The freshness cards show the newest sample returned for each component.
 
 If the trial dropdown is empty, check the RWS user/domain, trial name,
