@@ -235,24 +235,29 @@ class AconityDataAdapter(BaseDataAdapter, _AconityNative):
         self._notify_observers({component_id: data})
 
     def __autotype(self, value: Any):
-        if isinstance(value, (int, float, dict, list, bool)):
+        if not isinstance(value, str):
             return value
-        if isinstance(value, str):
-            value = value.strip()
+
+        value = value.strip()
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            pass
+
+        # Preserve support for legacy boolean and null spellings alongside JSON literals.
+        if value in ("True", "False"):
+            return value == "True"
+        if value == "None":
+            return None
+
+        # Keep accepting numeric strings outside JSON syntax, such as "001" or ".5".
+        for cast in (int, float):
             try:
-                return json.loads(value)
-            except json.JSONDecodeError:
-                pass
-            for cast in (int, float, eval):
-                try:
-                    if cast is eval:
-                        return eval(value.replace("true", "True").replace("false", "False"))
-                    else:
-                        if cast is int and "." in value:
-                            return float(value)
-                        return cast(value)
-                except Exception:
-                    continue
+                return cast(value)
+            except ValueError:
+                continue
+
+        # State type labels such as "int" and "bool" must stay text in startup metadata.
         return value
 
     def __extract_key_value(self, data_item: Any, data_item_key: str):
