@@ -1,0 +1,922 @@
+{
+  "id": null,
+  "uid": "aconity-historian",
+  "title": "Aconity | State, Positioning & Tasks",
+  "description": "Aconity historian readback from the existing TimescaleDB timeseries_data table. Uses only SELECT queries and preserves stored timestamp precision. No machine connection or backend change required.",
+  "tags": [
+    "aconity",
+    "mfi-ddb",
+    "historian",
+    "retrieval"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "10s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "historian",
+        "label": "Historian",
+        "type": "datasource",
+        "query": "grafana-postgresql-datasource",
+        "refresh": 1,
+        "options": [],
+        "current": {},
+        "hide": 0,
+        "regex": "",
+        "multi": false
+      },
+      {
+        "name": "enterprise",
+        "label": "Enterprise",
+        "type": "textbox",
+        "query": "CMU",
+        "current": {
+          "text": "CMU",
+          "value": "CMU"
+        },
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false,
+        "description": "Enterprise segment stored in the historian topic, case sensitive."
+      },
+      {
+        "name": "site",
+        "label": "Site",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "${historian}"
+        },
+        "query": "SELECT DISTINCT split_part(topic, '/', 3) AS __text,\n       split_part(topic, '/', 3) AS __value\nFROM timeseries_data\nWHERE split_part(topic, '/', 1) = 'mfi-v1.0-historian'\n  AND split_part(topic, '/', 2) = ${enterprise:sqlstring}\nORDER BY 1;",
+        "definition": "SELECT DISTINCT split_part(topic, '/', 3) AS __text,\n       split_part(topic, '/', 3) AS __value\nFROM timeseries_data\nWHERE split_part(topic, '/', 1) = 'mfi-v1.0-historian'\n  AND split_part(topic, '/', 2) = ${enterprise:sqlstring}\nORDER BY 1;",
+        "refresh": 1,
+        "sort": 1,
+        "multi": false,
+        "includeAll": true,
+        "allValue": "__all",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [],
+        "hide": 0
+      },
+      {
+        "name": "state_component",
+        "label": "State component",
+        "type": "textbox",
+        "query": "aconity_state",
+        "current": {
+          "text": "aconity_state",
+          "value": "aconity_state"
+        },
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false,
+        "description": "Adapter component_id for the State subscription."
+      },
+      {
+        "name": "position_component",
+        "label": "Positioning component",
+        "type": "textbox",
+        "query": "aconity_positioning",
+        "current": {
+          "text": "aconity_positioning",
+          "value": "aconity_positioning"
+        },
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false,
+        "description": "Adapter component_id for Positioning (type: data)."
+      },
+      {
+        "name": "task_component",
+        "label": "Task component",
+        "type": "textbox",
+        "query": "aconity_tasks",
+        "current": {
+          "text": "aconity_tasks",
+          "value": "aconity_tasks"
+        },
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false,
+        "description": "Adapter component_id for task (type: event)."
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Aconity | Machine telemetry",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "description": "",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "### Stored machine telemetry\n**State \u00b7 Positioning \u00b7 task** &nbsp; | &nbsp; ${enterprise} &nbsp; | &nbsp; Site: ${site:text}\n\nReadback from TimescaleDB. Select a time range above. Missing samples do not mean the machine is idle or stopped."
+      }
+    },
+    {
+      "id": 2,
+      "title": "State | Last sample",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 8,
+        "h": 4
+      },
+      "description": "Most recent stored sample returned in the selected time range. This is data freshness, not machine or adapter connection status.",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": [],
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "max"
+          ],
+          "fields": "/^Time$/"
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 10,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time"
+              ]
+            }
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "Time",
+                "destinationType": "number"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Positioning | Last sample",
+      "type": "stat",
+      "gridPos": {
+        "x": 8,
+        "y": 3,
+        "w": 8,
+        "h": 4
+      },
+      "description": "Most recent stored sample returned in the selected time range. This is data freshness, not machine or adapter connection status.",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": [],
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "max"
+          ],
+          "fields": "/^Time$/"
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 20,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time"
+              ]
+            }
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "Time",
+                "destinationType": "number"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "task | Last sample",
+      "type": "stat",
+      "gridPos": {
+        "x": 16,
+        "y": 3,
+        "w": 8,
+        "h": 4
+      },
+      "description": "Most recent stored sample returned in the selected time range. This is data freshness, not machine or adapter connection status.",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": [],
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "max"
+          ],
+          "fields": "/^Time$/"
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 30,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time"
+              ]
+            }
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "Time",
+                "destinationType": "number"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "01 / State",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 1
+      },
+      "description": "",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 10,
+      "title": "State | History",
+      "type": "state-timeline",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 16,
+        "h": 9
+      },
+      "description": "History of stored State values, grouped by metric. Values such as 0 and 1 are shown literally; no assumptions about their machine meaning are made.",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": [],
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "spanNulls": false,
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          },
+          "displayName": "${__field.labels.Metric}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "alignValue": "left",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${historian}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${historian}"
+          },
+          "rawSql": "SELECT time AS \"Time\",\n       regexp_replace(substring(topic from position('/' || ${state_component:sqlstring} || '/' in topic) + length(${state_component:sqlstring}) + 2), '^(DATA/)+', '') AS \"Metric\",\n       COALESCE(value_text, value_num::text, value_json::text) AS \"Value\"\nFROM timeseries_data\nWHERE $__timeFilter(time)\n  AND split_part(topic, '/', 1) = 'mfi-v1.0-historian'\n  AND split_part(topic, '/', 2) = ${enterprise:sqlstring}\n  AND (${site:sqlstring} = '__all' OR split_part(topic, '/', 3) = ${site:sqlstring})\n  AND position('/' || ${state_component:sqlstring} || '/' in topic) > 0\n  AND metric ~ '^(DBIRTH|DDATA)/(DATA/)*data(/|_)'\n  AND regexp_replace(substring(topic from position('/' || ${state_component:sqlstring} || '/' in topic) + length(${state_component:sqlstring}) + 2), '^(DATA/)+', '') !~ '(^|/)(topic|report|ts|timestamp|_timestamp_db)$'\n  AND COALESCE(value_text, value_num::text, value_json::text) IS NOT NULL\nORDER BY time ASC, \"Metric\" ASC;",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "Metric"
+            ],
+            "keepFields": false
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "State | Latest values",
+      "type": "table",
+      "gridPos": {
+        "x": 16,
+        "y": 8,
+        "w": 8,
+        "h": 9
+      },
+      "description": "Last reported value for each metric within the selected range; not necessarily the machine's current state.",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": [],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Value.*"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Latest in range"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Field",
+            "desc": false
+          }
+        ]
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 10,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupBy",
+          "options": {
+            "fields": {
+              "Metric": {
+                "operation": "groupby"
+              },
+              "Value": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "lastNotNull"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "title": "02 / Positioning",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 1
+      },
+      "description": "",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 20,
+      "title": "Positioning | Values over time",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 16,
+        "h": 9
+      },
+      "description": "Numeric Positioning metrics discovered automatically. No axis names or physical units are assumed. Set a field unit in Grafana only after confirming the machine's units. Reads the existing TimescaleDB historian; no RWS request is involved.",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": [],
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
+            "spanNulls": false,
+            "showPoints": "auto",
+            "pointSize": 3,
+            "axisPlacement": "auto",
+            "axisLabel": "Reported value",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          },
+          "displayName": "${__field.labels.Metric}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${historian}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${historian}"
+          },
+          "rawSql": "SELECT time AS \"Time\",\n       regexp_replace(substring(topic from position('/' || ${position_component:sqlstring} || '/' in topic) + length(${position_component:sqlstring}) + 2), '^(DATA/)+', '') AS \"Metric\",\n       value_num AS \"Value\"\nFROM timeseries_data\nWHERE $__timeFilter(time)\n  AND split_part(topic, '/', 1) = 'mfi-v1.0-historian'\n  AND split_part(topic, '/', 2) = ${enterprise:sqlstring}\n  AND (${site:sqlstring} = '__all' OR split_part(topic, '/', 3) = ${site:sqlstring})\n  AND position('/' || ${position_component:sqlstring} || '/' in topic) > 0\n  AND metric ~ '^(DBIRTH|DDATA)/(DATA/)*data(/|_)'\n  AND regexp_replace(substring(topic from position('/' || ${position_component:sqlstring} || '/' in topic) + length(${position_component:sqlstring}) + 2), '^(DATA/)+', '') !~ '(^|/)(topic|report|ts|timestamp|_timestamp_db)$'\n  AND value_num IS NOT NULL\nORDER BY time ASC, \"Metric\" ASC;",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "Metric"
+            ],
+            "keepFields": false
+          }
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "title": "Positioning | Latest values",
+      "type": "table",
+      "gridPos": {
+        "x": 16,
+        "y": 18,
+        "w": 8,
+        "h": 9
+      },
+      "description": "Numeric values as returned by the retrieval API. No interpolation or synthetic samples are added.",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": [],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Value.*"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Latest in range"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Field",
+            "desc": false
+          }
+        ]
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 20,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupBy",
+          "options": {
+            "fields": {
+              "Metric": {
+                "operation": "groupby"
+              },
+              "Value": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "lastNotNull"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "title": "03 / Task reports",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 1
+      },
+      "description": "",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 30,
+      "title": "task | Reported values",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 10
+      },
+      "description": "Stored task/status fields, one row per metric sample. These are not inferred task starts, completions or durations. Inspect this table to identify the machine's task payload fields. Reads the existing TimescaleDB historian; no RWS request is involved.",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": [],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Metric"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 360
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Topic"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 430
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Time",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${historian}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${historian}"
+          },
+          "rawSql": "SELECT time AS \"Time\",\n       regexp_replace(substring(topic from position('/' || ${task_component:sqlstring} || '/' in topic) + length(${task_component:sqlstring}) + 2), '^(DATA/)+', '') AS \"Metric\",\n       COALESCE(value_text, value_num::text, value_json::text) AS \"Value\",\n       topic AS \"Topic\"\nFROM timeseries_data\nWHERE $__timeFilter(time)\n  AND split_part(topic, '/', 1) = 'mfi-v1.0-historian'\n  AND split_part(topic, '/', 2) = ${enterprise:sqlstring}\n  AND (${site:sqlstring} = '__all' OR split_part(topic, '/', 3) = ${site:sqlstring})\n  AND position('/' || ${task_component:sqlstring} || '/' in topic) > 0\n  AND metric ~ '^(DBIRTH|DDATA)/(DATA/)*data(/|_)'\n  AND regexp_replace(substring(topic from position('/' || ${task_component:sqlstring} || '/' in topic) + length(${task_component:sqlstring}) + 2), '^(DATA/)+', '') !~ '(^|/)(topic|report|ts|timestamp|_timestamp_db)$'\n  AND COALESCE(value_text, value_num::text, value_json::text) IS NOT NULL\nORDER BY time ASC, \"Metric\" ASC;",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "transformations": []
+    },
+    {
+      "id": 40,
+      "title": "Reading this dashboard",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**No samples?** Check the enterprise, site, time range and component IDs. Confirm the adapter published to MQTT and the historian connector stored readings. `Positioning` uses adapter type `data`; `task` uses `event`.\n\n**Reading the board:** Freshness cards show the newest stored sample within the selected range, not connection status. Charts keep stored timestamps and do not add synthetic readings. Numeric Positioning values have no assumed physical unit. Inspect a panel to export CSV.\n\n**Queries:** Three SELECT queries per refresh; the summary cards and latest-value tables reuse those results. Start with the last 15 minutes or hour for high-rate data."
+      }
+    }
+  ],
+  "links": [],
+  "fiscalYearStartMonth": 0,
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "13.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "grafana-postgresql-datasource",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    }
+  ]
+}
