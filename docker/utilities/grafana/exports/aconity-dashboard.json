@@ -2,7 +2,7 @@
   "id": null,
   "uid": "aconity-historian",
   "title": "Aconity | State, Positioning & Tasks",
-  "description": "Aconity historian readback from the existing TimescaleDB timeseries_data table. Uses only SELECT queries and preserves stored timestamp precision. No machine connection or backend change required.",
+  "description": "Aconity State, Positioning, and task telemetry retrieved through MFI DDB RWS.",
   "tags": [
     "aconity",
     "mfi-ddb",
@@ -13,15 +13,14 @@
   "editable": true,
   "graphTooltip": 1,
   "schemaVersion": 39,
-  "version": 1,
-  "refresh": "10s",
+  "version": 3,
+  "refresh": "30s",
   "time": {
-    "from": "now-15m",
+    "from": "now-2m",
     "to": "now"
   },
   "timepicker": {
     "refresh_intervals": [
-      "10s",
       "30s",
       "1m",
       "5m"
@@ -33,16 +32,106 @@
   "templating": {
     "list": [
       {
-        "name": "historian",
-        "label": "Historian",
+        "name": "rws_source",
+        "label": "RWS source",
         "type": "datasource",
-        "query": "grafana-postgresql-datasource",
+        "query": "yesoreyeram-infinity-datasource",
         "refresh": 1,
         "options": [],
         "current": {},
         "hide": 0,
         "regex": "",
-        "multi": false
+        "multi": false,
+        "description": "Infinity data source that can reach the RWS container."
+      },
+      {
+        "name": "rws_user",
+        "label": "RWS user",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0,
+        "description": "Registered trial owner or user authorized by RWS."
+      },
+      {
+        "name": "rws_domain",
+        "label": "RWS domain",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0,
+        "description": "Domain registered for the RWS user."
+      },
+      {
+        "name": "trial_name",
+        "label": "Trial name",
+        "type": "textbox",
+        "query": "trial_001",
+        "current": {
+          "text": "trial_001",
+          "value": "trial_001"
+        },
+        "hide": 0,
+        "description": "Exact trial name for RWS discovery."
+      },
+      {
+        "name": "trial_uuid",
+        "label": "Trial",
+        "type": "query",
+        "datasource": {
+          "type": "yesoreyeram-infinity-datasource",
+          "uid": "${rws_source}"
+        },
+        "query": {
+          "queryType": "infinity",
+          "infinityQuery": {
+            "refId": "variable",
+            "type": "json",
+            "source": "url",
+            "parser": "jq-backend",
+            "format": "table",
+            "url": "http://mfi-rws-app:8000/mfi-ddb/type1",
+            "url_options": {
+              "method": "POST",
+              "body_type": "raw",
+              "body_content_type": "application/json",
+              "data": "{\n  \"user_id\": ${rws_user:doublequote},\n  \"user_domain\": ${rws_domain:doublequote},\n  \"trial_id\": ${trial_name:doublequote},\n  \"time_start\": \"1970-01-01T00:00:00Z\",\n  \"time_end\": \"${__to:date:iso}\"\n}"
+            },
+            "root_selector": "(.trials // [])\n| map(\n    select(any(.data_topics[]?; startswith(\"mfi-v1.0-historian/\")))\n    | {__text: (.trial_name + \" / \" + .birth_timestamp), __value: .uuid}\n  )",
+            "columns": [
+              {
+                "selector": "__text",
+                "text": "__text",
+                "type": "string"
+              },
+              {
+                "selector": "__value",
+                "text": "__value",
+                "type": "string"
+              }
+            ],
+            "filters": []
+          },
+          "refId": "variable"
+        },
+        "current": {
+          "text": "Select a trial",
+          "value": "00000000-0000-0000-0000-000000000000"
+        },
+        "definition": "",
+        "refresh": 2,
+        "options": [],
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "allowCustomValue": false,
+        "description": "RWS Type 1 finds historian trials with this name. Select the run to chart."
       },
       {
         "name": "enterprise",
@@ -61,24 +150,14 @@
       {
         "name": "site",
         "label": "Site",
-        "type": "query",
-        "datasource": {
-          "type": "grafana-postgresql-datasource",
-          "uid": "${historian}"
-        },
-        "query": "SELECT DISTINCT split_part(topic, '/', 3) AS __text,\n       split_part(topic, '/', 3) AS __value\nFROM timeseries_data\nWHERE split_part(topic, '/', 1) = 'mfi-v1.0-historian'\n  AND split_part(topic, '/', 2) = ${enterprise:sqlstring}\nORDER BY 1;",
-        "definition": "SELECT DISTINCT split_part(topic, '/', 3) AS __text,\n       split_part(topic, '/', 3) AS __value\nFROM timeseries_data\nWHERE split_part(topic, '/', 1) = 'mfi-v1.0-historian'\n  AND split_part(topic, '/', 2) = ${enterprise:sqlstring}\nORDER BY 1;",
-        "refresh": 1,
-        "sort": 1,
-        "multi": false,
-        "includeAll": true,
-        "allValue": "__all",
+        "type": "textbox",
+        "query": "AM Lab",
         "current": {
-          "text": "All",
-          "value": "$__all"
+          "text": "AM Lab",
+          "value": "AM Lab"
         },
-        "options": [],
-        "hide": 0
+        "hide": 0,
+        "description": "Exact site segment in the historian topic."
       },
       {
         "name": "state_component",
@@ -146,7 +225,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "### Stored machine telemetry\n**State \u00b7 Positioning \u00b7 task** &nbsp; | &nbsp; ${enterprise} &nbsp; | &nbsp; Site: ${site:text}\n\nReadback from TimescaleDB. Select a time range above. Missing samples do not mean the machine is idle or stopped."
+        "content": "### Stored machine telemetry\n**State, Positioning, and task** for ${enterprise:text} / ${site:text}\n\nChoose the RWS user, trial, and dashboard time range. The panels read stored historian samples."
       }
     },
     {
@@ -159,7 +238,7 @@
         "w": 8,
         "h": 4
       },
-      "description": "Most recent stored sample returned in the selected time range. This is data freshness, not machine or adapter connection status.",
+      "description": "Time of the newest sample RWS returned for this component in the selected range.",
       "transparent": false,
       "fieldConfig": {
         "defaults": {
@@ -205,6 +284,24 @@
       ],
       "transformations": [
         {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Kind",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "State"
+                  }
+                }
+              }
+            ],
+            "type": "include",
+            "match": "all"
+          }
+        },
+        {
           "id": "filterFieldsByName",
           "options": {
             "include": {
@@ -237,7 +334,7 @@
         "w": 8,
         "h": 4
       },
-      "description": "Most recent stored sample returned in the selected time range. This is data freshness, not machine or adapter connection status.",
+      "description": "Time of the newest sample RWS returned for this component in the selected range.",
       "transparent": false,
       "fieldConfig": {
         "defaults": {
@@ -273,7 +370,7 @@
       "targets": [
         {
           "refId": "A",
-          "panelId": 20,
+          "panelId": 10,
           "withTransforms": false,
           "datasource": {
             "type": "datasource",
@@ -282,6 +379,24 @@
         }
       ],
       "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Kind",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "Positioning"
+                  }
+                }
+              }
+            ],
+            "type": "include",
+            "match": "all"
+          }
+        },
         {
           "id": "filterFieldsByName",
           "options": {
@@ -315,7 +430,7 @@
         "w": 8,
         "h": 4
       },
-      "description": "Most recent stored sample returned in the selected time range. This is data freshness, not machine or adapter connection status.",
+      "description": "Time of the newest sample RWS returned for this component in the selected range.",
       "transparent": false,
       "fieldConfig": {
         "defaults": {
@@ -351,7 +466,7 @@
       "targets": [
         {
           "refId": "A",
-          "panelId": 30,
+          "panelId": 10,
           "withTransforms": false,
           "datasource": {
             "type": "datasource",
@@ -360,6 +475,24 @@
         }
       ],
       "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Kind",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "Task"
+                  }
+                }
+              }
+            ],
+            "type": "include",
+            "match": "all"
+          }
+        },
         {
           "id": "filterFieldsByName",
           "options": {
@@ -455,23 +588,94 @@
         }
       },
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "${historian}"
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "${rws_source}"
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "${historian}"
-          },
-          "rawSql": "SELECT time AS \"Time\",\n       regexp_replace(substring(topic from position('/' || ${state_component:sqlstring} || '/' in topic) + length(${state_component:sqlstring}) + 2), '^(DATA/)+', '') AS \"Metric\",\n       COALESCE(value_text, value_num::text, value_json::text) AS \"Value\"\nFROM timeseries_data\nWHERE $__timeFilter(time)\n  AND split_part(topic, '/', 1) = 'mfi-v1.0-historian'\n  AND split_part(topic, '/', 2) = ${enterprise:sqlstring}\n  AND (${site:sqlstring} = '__all' OR split_part(topic, '/', 3) = ${site:sqlstring})\n  AND position('/' || ${state_component:sqlstring} || '/' in topic) > 0\n  AND metric ~ '^(DBIRTH|DDATA)/(DATA/)*data(/|_)'\n  AND regexp_replace(substring(topic from position('/' || ${state_component:sqlstring} || '/' in topic) + length(${state_component:sqlstring}) + 2), '^(DATA/)+', '') !~ '(^|/)(topic|report|ts|timestamp|_timestamp_db)$'\n  AND COALESCE(value_text, value_num::text, value_json::text) IS NOT NULL\nORDER BY time ASC, \"Metric\" ASC;",
+          "type": "json",
+          "source": "url",
+          "parser": "jq-backend",
           "format": "table",
-          "rawQuery": true,
-          "editorMode": "code"
+          "url": "http://mfi-rws-app:8000/mfi-ddb/type2",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "data": "{\n  \"user_id\": ${rws_user:doublequote},\n  \"user_domain\": ${rws_domain:doublequote},\n  \"trial_uuid\": ${trial_uuid:doublequote},\n  \"time_start\": \"${__from:date:iso}\",\n  \"time_end\": \"${__to:date:iso}\",\n  \"data_format\": \"json\"\n}"
+          },
+          "root_selector": "[\n  (.data.data // {}) | to_entries[]\n  | .key as $_topic\n  | ($_topic | split(\"/\")) as $_segments\n  | select($_segments[0] == \"mfi-v1.0-historian\"\n        and $_segments[1] == ${enterprise:doublequote}\n        and $_segments[2] == ${site:doublequote})\n  | (if $_segments[3] == ${state_component:doublequote} then \"State\"\n     elif $_segments[3] == ${position_component:doublequote} then \"Positioning\"\n     elif $_segments[3] == ${task_component:doublequote} then \"Task\"\n     else empty end) as $_kind\n  | ($_segments[4:] | join(\"/\") | sub(\"^(DATA/)+\"; \"\")) as $_metric\n  | select($_metric | test(\"^data($|/|_)\"))\n  | select($_metric | test(\"(^|/)(topic|report|ts|timestamp|_timestamp_db)$\") | not)\n  | .value[] | select(.value != null and (.timestamp | type == \"string\"))\n  | select($_kind != \"Positioning\" or (.value | type == \"number\"))\n  | {\n      time: (.timestamp | if endswith(\"Z\") then . else . + \"Z\" end),\n      kind: $_kind,\n      metric: $_metric,\n      value: (.value | tostring),\n      number: (.value | if type == \"number\" then . else null end),\n      topic: $_topic\n    }\n] | sort_by((.time | sub(\"Z$\"; \"\")), .metric)",
+          "columns": [
+            {
+              "selector": "time",
+              "text": "Time",
+              "type": "timestamp"
+            },
+            {
+              "selector": "kind",
+              "text": "Kind",
+              "type": "string"
+            },
+            {
+              "selector": "metric",
+              "text": "Metric",
+              "type": "string"
+            },
+            {
+              "selector": "value",
+              "text": "Value",
+              "type": "string"
+            },
+            {
+              "selector": "number",
+              "text": "Numeric value",
+              "type": "number"
+            },
+            {
+              "selector": "topic",
+              "text": "Topic",
+              "type": "string"
+            }
+          ],
+          "filters": [],
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "${rws_source}"
+          }
         }
       ],
       "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Kind",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "State"
+                  }
+                }
+              }
+            ],
+            "type": "include",
+            "match": "all"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "Metric",
+                "Value"
+              ]
+            }
+          }
+        },
         {
           "id": "partitionByValues",
           "options": {
@@ -493,7 +697,7 @@
         "w": 8,
         "h": 9
       },
-      "description": "Last reported value for each metric within the selected range; not necessarily the machine's current state.",
+      "description": "Last reported value for each State metric in the selected range.",
       "transparent": false,
       "fieldConfig": {
         "defaults": {
@@ -527,7 +731,7 @@
         "cellHeight": "sm",
         "sortBy": [
           {
-            "displayName": "Field",
+            "displayName": "Metric",
             "desc": false
           }
         ]
@@ -548,6 +752,24 @@
         }
       ],
       "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Kind",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "State"
+                  }
+                }
+              }
+            ],
+            "type": "include",
+            "match": "all"
+          }
+        },
         {
           "id": "groupBy",
           "options": {
@@ -599,7 +821,7 @@
         "w": 16,
         "h": 9
       },
-      "description": "Numeric Positioning metrics discovered automatically. No axis names or physical units are assumed. Set a field unit in Grafana only after confirming the machine's units. Reads the existing TimescaleDB historian; no RWS request is involved.",
+      "description": "Numeric Positioning samples returned by RWS. Confirm physical units with the machine configuration.",
       "transparent": false,
       "fieldConfig": {
         "defaults": {
@@ -649,23 +871,51 @@
         }
       },
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "${historian}"
+        "type": "datasource",
+        "uid": "-- Dashboard --"
       },
       "targets": [
         {
           "refId": "A",
+          "panelId": 10,
+          "withTransforms": false,
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "${historian}"
-          },
-          "rawSql": "SELECT time AS \"Time\",\n       regexp_replace(substring(topic from position('/' || ${position_component:sqlstring} || '/' in topic) + length(${position_component:sqlstring}) + 2), '^(DATA/)+', '') AS \"Metric\",\n       value_num AS \"Value\"\nFROM timeseries_data\nWHERE $__timeFilter(time)\n  AND split_part(topic, '/', 1) = 'mfi-v1.0-historian'\n  AND split_part(topic, '/', 2) = ${enterprise:sqlstring}\n  AND (${site:sqlstring} = '__all' OR split_part(topic, '/', 3) = ${site:sqlstring})\n  AND position('/' || ${position_component:sqlstring} || '/' in topic) > 0\n  AND metric ~ '^(DBIRTH|DDATA)/(DATA/)*data(/|_)'\n  AND regexp_replace(substring(topic from position('/' || ${position_component:sqlstring} || '/' in topic) + length(${position_component:sqlstring}) + 2), '^(DATA/)+', '') !~ '(^|/)(topic|report|ts|timestamp|_timestamp_db)$'\n  AND value_num IS NOT NULL\nORDER BY time ASC, \"Metric\" ASC;",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code"
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
         }
       ],
       "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Kind",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "Positioning"
+                  }
+                }
+              }
+            ],
+            "type": "include",
+            "match": "all"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "Metric",
+                "Numeric value"
+              ]
+            }
+          }
+        },
         {
           "id": "partitionByValues",
           "options": {
@@ -687,7 +937,7 @@
         "w": 8,
         "h": 9
       },
-      "description": "Numeric values as returned by the retrieval API. No interpolation or synthetic samples are added.",
+      "description": "Last numeric sample for each Positioning metric in the selected range.",
       "transparent": false,
       "fieldConfig": {
         "defaults": {
@@ -721,7 +971,7 @@
         "cellHeight": "sm",
         "sortBy": [
           {
-            "displayName": "Field",
+            "displayName": "Metric",
             "desc": false
           }
         ]
@@ -733,7 +983,7 @@
       "targets": [
         {
           "refId": "A",
-          "panelId": 20,
+          "panelId": 10,
           "withTransforms": false,
           "datasource": {
             "type": "datasource",
@@ -743,13 +993,31 @@
       ],
       "transformations": [
         {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Kind",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "Positioning"
+                  }
+                }
+              }
+            ],
+            "type": "include",
+            "match": "all"
+          }
+        },
+        {
           "id": "groupBy",
           "options": {
             "fields": {
               "Metric": {
                 "operation": "groupby"
               },
-              "Value": {
+              "Numeric value": {
                 "operation": "aggregate",
                 "aggregations": [
                   "lastNotNull"
@@ -793,7 +1061,7 @@
         "w": 24,
         "h": 10
       },
-      "description": "Stored task/status fields, one row per metric sample. These are not inferred task starts, completions or durations. Inspect this table to identify the machine's task payload fields. Reads the existing TimescaleDB historian; no RWS request is involved.",
+      "description": "Task values returned by RWS, with the timestamp and original historian topic for each sample.",
       "transparent": false,
       "fieldConfig": {
         "defaults": {
@@ -860,23 +1128,53 @@
         }
       },
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "${historian}"
+        "type": "datasource",
+        "uid": "-- Dashboard --"
       },
       "targets": [
         {
           "refId": "A",
+          "panelId": 10,
+          "withTransforms": false,
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "${historian}"
-          },
-          "rawSql": "SELECT time AS \"Time\",\n       regexp_replace(substring(topic from position('/' || ${task_component:sqlstring} || '/' in topic) + length(${task_component:sqlstring}) + 2), '^(DATA/)+', '') AS \"Metric\",\n       COALESCE(value_text, value_num::text, value_json::text) AS \"Value\",\n       topic AS \"Topic\"\nFROM timeseries_data\nWHERE $__timeFilter(time)\n  AND split_part(topic, '/', 1) = 'mfi-v1.0-historian'\n  AND split_part(topic, '/', 2) = ${enterprise:sqlstring}\n  AND (${site:sqlstring} = '__all' OR split_part(topic, '/', 3) = ${site:sqlstring})\n  AND position('/' || ${task_component:sqlstring} || '/' in topic) > 0\n  AND metric ~ '^(DBIRTH|DDATA)/(DATA/)*data(/|_)'\n  AND regexp_replace(substring(topic from position('/' || ${task_component:sqlstring} || '/' in topic) + length(${task_component:sqlstring}) + 2), '^(DATA/)+', '') !~ '(^|/)(topic|report|ts|timestamp|_timestamp_db)$'\n  AND COALESCE(value_text, value_num::text, value_json::text) IS NOT NULL\nORDER BY time ASC, \"Metric\" ASC;",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code"
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
         }
       ],
-      "transformations": []
+      "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Kind",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "Task"
+                  }
+                }
+              }
+            ],
+            "type": "include",
+            "match": "all"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "Metric",
+                "Value",
+                "Topic"
+              ]
+            }
+          }
+        }
+      ]
     },
     {
       "id": 40,
@@ -899,7 +1197,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**No samples?** Check the enterprise, site, time range and component IDs. Confirm the adapter published to MQTT and the historian connector stored readings. `Positioning` uses adapter type `data`; `task` uses `event`.\n\n**Reading the board:** Freshness cards show the newest stored sample within the selected range, not connection status. Charts keep stored timestamps and do not add synthetic readings. Numeric Positioning values have no assumed physical unit. Inspect a panel to export CSV.\n\n**Queries:** Three SELECT queries per refresh; the summary cards and latest-value tables reuse those results. Start with the last 15 minutes or hour for high-rate data."
+        "content": "**Trial missing?** Check that the RWS user and domain are registered and that the metadata connector stored the trial. Choose the trial by its name and start time.\n\n**No samples?** Check the enterprise, site, component IDs, and time range. Use adapter type data for Positioning and event for task.\n\nThe panels share one RWS Type 2 response. Start with a two-minute range for raw history."
       }
     }
   ],
@@ -914,9 +1212,9 @@
     },
     {
       "type": "datasource",
-      "id": "grafana-postgresql-datasource",
-      "name": "PostgreSQL",
-      "version": "1.0.0"
+      "id": "yesoreyeram-infinity-datasource",
+      "name": "Infinity",
+      "version": "4.1.3"
     }
   ]
 }
