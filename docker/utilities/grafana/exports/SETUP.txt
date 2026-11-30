@@ -3,128 +3,76 @@ ACONITY GRAFANA DASHBOARD
 
 Files to copy
 -------------
-aconity-dashboard.json             Importable dashboard (Grafana 13.x).
+aconity-dashboard.json             Importable Grafana dashboard.
 aconity-network.override.yaml      Optional Docker networking overlay.
 SETUP.txt                         These instructions.
 
-The dashboard reads stored State, Positioning and task values from the existing
-TimescaleDB timeseries_data table. It never connects to Aconity or operates the
-machine. Importing the board does not start ingestion or fix an adapter/MQTT
-connection. Panels without stored data remain empty.
+Grafana uses Infinity to call the MFI DDB Retrieval Web Service (RWS).
+The Trial control uses Type 1 to discover trials, and the panels share
+one Type 2 response for the selected trial and dashboard time range.
 
-1. Make the historian reachable from Grafana
-------------------------------------------
-If Grafana and TimescaleDB are already on mfi_network, skip this step.
-Otherwise copy aconity-network.override.yaml into docker/utilities/grafana/ in
-the machine's repository. From that repository's root run this single line:
+1. Check the running pipeline
+----------------------------
+RWS, the metadata store and its connector, and the historian DWS must
+be running. The dashboard needs a recorded trial that the RWS caller
+can access. Register the trial owner in the metadata store before
+starting the adapter so the connector can record the trial's birth.
+If ingestion is already active but the trial is missing, check the
+metadata connector for a rejected birth and follow the pipeline's
+normal trial registration procedure.
 
-docker compose -f docker/docker-compose.yaml -f docker/utilities/grafana/aconity-network.override.yaml --profile utilities up -d --no-deps grafana
+Use the RWS and Timescale DWS versions that support separate historian
+topic filters, fractional timestamps, and pagination across shared
+timestamps. These behaviors matter for retrieving all three components.
 
-This attaches Grafana to the same named Compose network as timescaledb-db. The
-existing Grafana volumes, accounts and dashboards remain configured by the main
-Compose files. Use the overlay on subsequent Compose commands for Grafana too.
+2. Start Grafana on the pipeline network
+----------------------------------------
+From the repository root, if Grafana already joins mfi_network:
 
-Alternatively, configure the data source using a database address reachable from
-the Grafana container. localhost inside Grafana refers to Grafana itself.
+  docker compose -f docker/docker-compose.yaml --profile utilities up -d --no-deps grafana
 
-2. Add or reuse a PostgreSQL data source
---------------------------------------
-Open Grafana at http://localhost:3005 on the machine, or its usual Grafana URL.
-Under Connections > Data sources, add PostgreSQL or reuse the historian source.
+If the Grafana service is missing that network, use the optional overlay:
 
-For the repository's bundled Docker deployment:
-  Host URL:         timescaledb-db:5432
-  Database:         ddb_ts
-  Username:         the machine's configured database account
-  Password:         the corresponding database password
-  TLS/SSL mode:     disable for this internal, non-TLS database configuration
-  PostgreSQL:       16 (or the version actually deployed)
-  TimescaleDB:      enable
+  docker compose -f docker/docker-compose.yaml -f docker/utilities/grafana/exports/aconity-network.override.yaml --profile utilities up -d --no-deps grafana
 
-Use an account with SELECT access to timeseries_data. The repository's default
-database username is tsdb; retrieve its actual password from the machine's
-deployment configuration. No database credentials are embedded in the dashboard.
-Use the real TLS settings when connecting to a different database server.
-Click Save & test before importing the dashboard.
+Grafana uses http://mfi-rws-app:8000/mfi-ddb inside Docker. When Grafana
+runs elsewhere, edit both query URLs to a reachable RWS address. If the
+Infinity data source restricts allowed hosts, allow the exact RWS origin
+including the scheme and port.
 
-3. Import the board
--------------------
-Go to Dashboards > New > Import (or the Import dashboard menu).
-Upload aconity-dashboard.json, or paste its entire JSON contents and click Load.
-Import the dashboard. Choose your PostgreSQL source in the Historian dropdown.
-The dashboard's UID is aconity-historian; it does not replace the existing RWS
-dashboard. If this UID already exists, review Grafana's overwrite prompt.
-
-Set the controls at the top:
-  Enterprise:             CMU, or the enterprise used in the streamer config
-  Site:                   All, or the relevant site
-  State component:        aconity_state
-  Positioning component:  aconity_positioning
-  Task component:         aconity_tasks
-
-Component values must match the adapter's component_id values, not the Aconity
-topic names. Pick a recent or historical time window that actually contains data.
-The default is the last fifteen minutes and refresh is every ten seconds. For high-rate
-data, begin with the last fifteen minutes; queries return actual stored samples
-without downsampling. Save the dashboard after changing its default controls.
-
-What the board displays
+3. Import the dashboard
 -----------------------
-- Three freshness cards: newest stored sample in the selected time range.
-- State history: one discrete-value series per stored State metric.
-- Latest State values: last non-null sample per metric in the selected range.
-- Positioning chart: numeric values over time, with separate metric series.
-- Latest Positioning values: numeric values reported in the selected range.
-- Task table: timestamp, field, reported value and stored historian topic path.
+Open Grafana at http://localhost:3005. Use the existing Infinity data
+source or add one with support for the backend JQ parser. Import
+aconity-dashboard.json via Dashboards > New > Import and select it in
+the RWS source control. The dashboard UID is aconity-historian.
 
-The board discovers metric names; it does not assume axis names, physical units,
-that a numeric state code means running/idle, or that task fields establish a
-task's start/end/duration. Values 0 and 1 are shown literally. A missing sample
-does not imply idle, stopped, disconnected or zero. Panels' descriptions explain
-their scope. For CSV, open a panel's menu > Inspect > Data > Download CSV.
+Set RWS user and domain to the registered trial reader. Set Trial name,
+choose the matching Trial UUID, and enter the streamer's Enterprise and
+Site exactly. The presets are trial_001, CMU, and AM Lab. Use the
+adapter's actual component IDs for State, Positioning, and task:
 
-Data contract
--------------
-The expected schema already exists in this repository:
-  timeseries_data(time, topic, component, metric,
-                  value_num, value_text, value_json)
+  aconity_state          State (data)
+  aconity_positioning    Positioning (data)
+  aconity_tasks          task (event)
 
-The TimescaleDB connector stores historian paths as:
-  mfi-v1.0-historian/<enterprise>/<site>/<adapter-component>/<metric-path>
-
-The board selects the configured component as an exact slash-delimited segment
-of topic. The database column named component identifies the connector in this
-repository; it is deliberately not used as the Aconity component identifier.
-
-Only DBIRTH/DDATA data metrics are displayed; adapter attributes and payload
-topic/report/timestamp metadata are excluded. Positioning uses value_num.
-State/task preserve stored text, numeric text and JSON text. The queries preserve
-native database timestamps. Summary/latest panels share the three source-panel
-queries, so they do not add independent database queries each refresh.
-
-The board uses direct historian reads rather than the current RWS sample board.
-This makes it independently importable and avoids requiring backend patches for
-RWS's comma-joined topic queries and whole-second timestamp deduplication. Your
-existing retrieval API and RWS board are unchanged. This board has enterprise,
-site, component and time filters; it does not claim trial-level filtering.
-
-Troubleshooting
----------------
-- Data-source test fails: check Grafana's network, host, database credentials and
-  TLS settings. Use the container's database port 5432 on mfi_network.
-- No sites or samples: check the selected historian, enterprise case, time range
-  and component IDs. Confirm ingestion reached TimescaleDB, not only that the
-  adapter printed "Received data".
-- Only State appears: the other topics may have no stored samples. Positioning
-  requires type: data in the adapter config; task requires type: event.
-- Positioning units: set individual Grafana field units only after confirming
-  what the machine reports. The board intentionally assumes no universal unit.
-- API/trial access rules: this is a direct SQL board. Use a suitably scoped
-  database account and Grafana access settings for the intended users.
-
-Offline validation
+4. Read the panels
 ------------------
-Validated against local Grafana using synthetic samples and SELECT-only fixture
-queries. Synthetic samples are not present in aconity-dashboard.json. The board
-has not been connected to the machine. An actual machine installation still
-requires its data source configuration and successfully ingested data.
+Use a time window that belongs to the selected trial. Type 1 searches a
+wider range so a trial that started earlier stays selectable. The default
+chart window is two minutes with a thirty-second refresh; this keeps the
+first raw history request small.
+
+State shows the selected boolean flags on a timeline and the latest
+value for each named signal in a table. Enter comma-separated signal
+names in State flags to choose what appears in the timeline.
+Positioning charts numeric values and shows the last numeric value per
+metric. Confirm units on the machine before labeling the fields.
+Task shows each stored sample with time, metric, value, and topic.
+The freshness cards show the newest sample returned for each component.
+
+If the trial dropdown is empty, check the RWS user/domain, trial name,
+and metadata connector. If a selected trial has empty panels, check the
+time range, exact enterprise/site/component IDs, and whether the
+historian stored rows for that component. A live State stream alone
+populates only the State panels.
