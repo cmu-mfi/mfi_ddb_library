@@ -7,3 +7,5 @@ from .mtconnect import MTconnectDataAdapter as MTconnectDataAdapter
 from .ros import RosDataAdapter as RosDataAdapter
 from .ros2 import Ros2DataAdapter as Ros2DataAdapter
 from .ros_files import RosFilesDataAdapter as RosFilesDataAdapter
+from .websocket import WebSocketDataAdapter
+from .aconity import AconityDataAdapter
