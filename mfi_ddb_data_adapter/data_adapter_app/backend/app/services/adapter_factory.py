@@ -95,9 +95,16 @@ class AdapterFactory:
 
         self.data_adapter = self.adp_class(self.adp_cfg)
         
-        self.streamer = self.streamer_class(
-            self.streamer_cfg, self.data_adapter, stream_on_update=not self.is_polling
-        )
+        try:
+            self.streamer = self.streamer_class(
+                self.streamer_cfg, self.data_adapter, stream_on_update=not self.is_polling
+            )
+        except Exception:
+            try:
+                self.data_adapter.disconnect()
+            except Exception:
+                self.logger.exception("Adapter cleanup failed after streamer setup failed")
+            raise
         
         self.is_connected = True
         self.poll_streaming.set()

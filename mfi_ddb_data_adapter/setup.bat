@@ -25,6 +25,7 @@ if ($setupArgs.Count -gt 0 -and !$setupArgs[0].StartsWith('-')) {
 $skipPackages = $false
 $backendPort = 8000
 $frontendPort = 3000
+$frontendPortSpecified = $false
 
 function Run([string]$command, [string[]]$commandArgs) {
     & $command @commandArgs
@@ -38,10 +39,14 @@ try {
     for ($index = 0; $index -lt $setupArgs.Count; $index++) {
         switch ($setupArgs[$index]) {
             { $_ -in @('--help', '-h') } {
-                Write-Host 'Usage: setup.bat [install|start|check] [options]'
-                Write-Host '  install (default): install prerequisites/dependencies and build the UI.'
+                Write-Host 'Usage: setup.bat [install|start|check|service-install|service-start|service-stop|service-restart|service-status|service-remove] [options]'
+                Write-Host '  install (default, administrator): install dependencies, build UI, install and start the Windows service.'
                 Write-Host '  start: run the installed API and UI; Ctrl+C stops both.'
-                Write-Host '  check: verify the installed environment without downloads.'
+                Write-Host '  check: verify the installed environment and existing service without downloads.'
+                Write-Host '  service-install: convert an existing installation to a service (administrator).'
+                Write-Host '  service-start/stop/restart/remove: manage the service (administrator).'
+                Write-Host '  service-status: verify automatic startup plus the running UI and API.'
+                Write-Host '  The service serves UI and /api on --frontend-port (default 3000); --backend-port is for start only.'
                 Write-Host '  Options: --no-system-packages, --backend-port PORT, --frontend-port PORT'
                 exit 0
             }
@@ -52,14 +57,30 @@ try {
                 if ($index -ge $setupArgs.Count -or $setupArgs[$index] -notmatch '^\d{1,5}$') { throw "Missing or invalid port after $option" }
                 $number = [int]$setupArgs[$index]
                 if ($number -lt 1 -or $number -gt 65535) { throw 'Ports must be between 1 and 65535.' }
-                if ($option -eq '--backend-port') { $backendPort = $number } else { $frontendPort = $number }
+                if ($option -eq '--backend-port') { $backendPort = $number } else { $frontendPort = $number; $frontendPortSpecified = $true }
             }
             default { throw "Unknown option: $($setupArgs[$index])" }
         }
     }
-    if ($action -notin @('install', 'start', 'check')) { throw 'Use setup.bat [install|start|check].' }
+    if ($action -notin @('install', 'start', 'check', 'service-install', 'service-start', 'service-stop', 'service-restart', 'service-status', 'service-remove')) { throw 'Unknown action. Use setup.bat --help.' }
     if ($env:OS -ne 'Windows_NT' -or [IntPtr]::Size -ne 8 -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
         throw 'Use x86-64 Windows 10/11 with 64-bit PowerShell. Use setup.sh on Linux/macOS.'
+    }
+    . (Join-Path $moduleDir 'windows-service.ps1')
+    if ($action -in @('service-start', 'service-stop', 'service-restart', 'service-status', 'service-remove')) {
+        Invoke-ServiceAction $action
+        exit 0
+    }
+    $existingService = Get-ManagedService
+    if ($action -in @('install', 'service-install')) {
+        Assert-Administrator
+        if ($existingService -and !$frontendPortSpecified) {
+            $frontendPort = (Read-ServiceSettings).port
+        }
+        if ($existingService -and $action -eq 'install') { Stop-ManagedService }
+    }
+    if ($action -eq 'start' -and $existingService -and $existingService.State -ne 'Stopped') {
+        throw 'The Windows service is already running. Use setup.bat service-stop before foreground start.'
     }
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -126,7 +147,6 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Could not determine the Python version.' }
         $venvDir = Join-Path $toolsDir ('venvs\' + $pythonVersion)
         $python = Join-Path $venvDir 'Scripts\python.exe'
-        Remove-Item $stateFile -Force -ErrorAction SilentlyContinue
         Run $uv @('venv', '--allow-existing', '--python', $managedPython, $venvDir)
         Run $uv @('pip', 'install', '--python', $python, '--only-binary',
             'numpy,pandas,open3d,opencv-python-headless,grpcio,grpcio-tools,pydantic-core,scipy,scikit-learn',
@@ -162,14 +182,26 @@ try {
         New-Item -ItemType Directory -Path $temporary | Out-Null
         Push-Location $temporary
         try {
-            Run $python @('-c', 'import sys, sqlite3, cv2, open3d; sys.path.insert(0, sys.argv[1]); from app.main import app; from app.services.adapter_factory import AdapterFactory; assert app.routes and AdapterFactory.discover_adapters(); print(''Backend dependencies and frontend build are ready.'')', $backend)
+            Run $python @('-c', 'import sys, sqlite3, cv2, open3d; sys.path.insert(0, sys.argv[1]); from app.main import app; from app.services.adapter_factory import AdapterFactory; from app.service import create_app; assert app.routes and create_app().routes and AdapterFactory.discover_adapters(); print(''Backend dependencies and frontend build are ready.'')', $backend)
         } finally { Pop-Location; Remove-Item $temporary -Recurse -Force }
         if ($action -eq 'install') {
             $state = @{schema=1; python=$python.Substring($moduleDir.Length + 1); node=$node.Substring($moduleDir.Length + 1)}
             $temporary = $stateFile + '.tmp'
             [IO.File]::WriteAllText($temporary, ($state | ConvertTo-Json))
             Move-Item $temporary $stateFile -Force
-            Write-Host "`nInstallation complete. Start the app with:`n  setup.bat start"
+            Write-Host "`nDependencies and frontend build are ready."
+        }
+        if ($action -in @('install', 'service-install')) {
+            $database = Join-Path $backend 'data\connections.db'
+            if ($env:MFI_DAA_DB_PATH) {
+                if ([IO.Path]::IsPathRooted($env:MFI_DAA_DB_PATH)) { $database = $env:MFI_DAA_DB_PATH }
+                else { $database = Join-Path $backend $env:MFI_DAA_DB_PATH }
+            } elseif ($existingService) {
+                $database = (Read-ServiceSettings).database
+            }
+            Install-ManagedService $python $frontendPort ([IO.Path]::GetFullPath($database))
+        } elseif ($action -eq 'check' -and $existingService) {
+            Test-ServiceReady
         }
         exit 0
     }

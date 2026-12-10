@@ -43,6 +43,7 @@ import app.utils.utils as utils
 import mfi_ddb
 import yaml
 from app.services.adapter_factory import AdapterFactory
+from app.services.connection_recovery import ConnectionRecovery
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi import Path as FastAPIPath
 from starlette.concurrency import run_in_threadpool
@@ -54,6 +55,7 @@ router = APIRouter()
 
 # Connection: conn_id -> AdapterFactory instance
 active_connections: Dict[str, AdapterFactory] = {}
+connection_recovery = ConnectionRecovery()
 
 DB_PATH = FilePath(os.environ.get("MFI_DAA_DB_PATH", "data/connections.db"))
 
@@ -61,12 +63,11 @@ DB_PATH = FilePath(os.environ.get("MFI_DAA_DB_PATH", "data/connections.db"))
 @asynccontextmanager
 async def lifespan(_app):
     """
-    On startup, load every connection known from the SQLite store, but do
-    NOT reconnect/resume streaming automatically. Every loaded connection comes back
-    known but stopped; the user has to explicitly reconnect it, so a
-    restart is never silently invisible to them. 
+    Load saved connections. Windows service deployments opt in to resuming
+    previously streaming connections; interactive/Docker defaults stay manual.
     """
     connection_store.init_db(DB_PATH)
+    resume = os.environ.get("MFI_DAA_RESUME_CONNECTIONS") == "1"
     for entry in connection_store.load_all_connections(DB_PATH):
         conn_id = entry["conn_id"]
         try:
@@ -78,13 +79,24 @@ async def lifespan(_app):
                 polling_rate_hz=entry["polling_rate_hz"],
             )
             active_connections[conn_id] = connection
-            if entry["desired_state"] != "stopped":
+            if resume and entry["desired_state"] == "streaming":
+                connection_recovery.start(conn_id, connection)
+            elif entry["desired_state"] != "stopped":
                 connection_store.update_desired_state(conn_id, "stopped", db_path=DB_PATH)
-            logger.info("Loaded connection conn_id=%s, stopped (previous desired_state=%s)", conn_id, entry["desired_state"])
+            logger.info("Loaded connection conn_id=%s (previous desired_state=%s, auto_resume=%s)", conn_id, entry["desired_state"], resume)
         except Exception as err:
             logger.warning("Failed to load connection conn_id=%s, skipping: %s", conn_id, err)
 
-    yield
+    try:
+        yield
+    finally:
+        await connection_recovery.shutdown()
+        for conn_id, connection in list(active_connections.items()):
+            try:
+                await run_in_threadpool(connection.disconnect)
+            except Exception:
+                logger.exception("Shutdown disconnect failed for conn_id=%s", conn_id)
+        active_connections.clear()
 
 
 @router.get("/all")
@@ -393,6 +405,7 @@ async def connection_connect(
     if conn_id not in active_connections:
         raise HTTPException(status_code=404, detail="Connection not found")
 
+    await connection_recovery.stop(conn_id)
     connection = active_connections[conn_id]
     if connection.adp_name != adapter_name:
         raise HTTPException(
@@ -455,6 +468,7 @@ async def connection_update(
     if conn_id not in active_connections:
         raise HTTPException(status_code=404, detail="Connection not found")
 
+    await connection_recovery.stop(conn_id)
     old_connection = active_connections[conn_id]
 
     adapter_cfg = utils.load_config(adapter_file, adapter_text)
@@ -519,6 +533,7 @@ async def connection_resume(
     if conn_id not in active_connections:
         raise HTTPException(status_code=404, detail="Connection not found")
     
+    await connection_recovery.stop(conn_id)
     connection = active_connections[conn_id]
     try:
         await run_in_threadpool(connection.resume_streaming)
@@ -543,6 +558,7 @@ async def connection_pause(
     if conn_id not in active_connections:
         raise HTTPException(status_code=404, detail="Connection not found")
 
+    await connection_recovery.stop(conn_id)
     connection = active_connections[conn_id]
     try:
         await run_in_threadpool(connection.pause_streaming)
@@ -573,6 +589,7 @@ async def connection_stop(
     if conn_id not in active_connections:
         raise HTTPException(status_code=404, detail="Connection not found")
 
+    await connection_recovery.stop(conn_id)
     connection = active_connections[conn_id]
     try:
         await run_in_threadpool(connection.disconnect)
@@ -602,6 +619,7 @@ async def connection_delete(
     if conn_id not in active_connections:
         raise HTTPException(status_code=404, detail="Connection not found")
 
+    await connection_recovery.stop(conn_id)
     connection = active_connections[conn_id]
     if connection.is_connected:
         try:

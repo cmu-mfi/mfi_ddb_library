@@ -12,6 +12,7 @@ backend
 │   │   └── v0
 │   │       └── router.py            # Main API router with endpoints + startup restore
 │   ├── main.py                      # FastAPI application entry point
+│   ├── service.py                   # Production UI + /api for Windows service
 │   ├── services
 │   │   ├── adapter_factory.py       # Wraps a data adapter + Streamer as one connection
 │   │   └── connection_store.py      # SQLite persistence for connection configs/state
@@ -33,7 +34,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 The API server will start and be available at `http://localhost:8000`.
 
-Connection state (configs + whether each connection should be streaming/paused/stopped) is persisted to a SQLite file so it survives restarts. It defaults to `data/connections.db` (relative to wherever the process is started from); override the location with the `MFI_DAA_DB_PATH` environment variable.
+Connection state (configs + whether each connection should be streaming/paused/stopped) is persisted to a SQLite file so it survives restarts. It defaults to `data/connections.db` (relative to wherever the process is started from); override the location with the `MFI_DAA_DB_PATH` environment variable. Foreground/Docker startup loads saved connections as stopped by default. With `MFI_DAA_RESUME_CONNECTIONS=1` (set by the Windows service), previously streaming connections reconnect in background tasks and retry after remote broker failures; paused/stopped connections stay stopped. Shutdown preserves streaming intent, and manual connection controls stop pending recovery before acting.
 
 ### Prerequisites & Installation
 
@@ -41,7 +42,7 @@ Connection state (configs + whether each connection should be streaming/paused/s
 - Python 3.12 (the current `mfi_ddb` dependency requires Python below 3.13)
 - uv package manager, for manual installation
 
-For an automatic installation of Python, uv, Node and both application components, use the [module's source installer](../../README.md#install-and-build-from-source). It keeps its own environment in `mfi_ddb_data_adapter/.tools/venvs/` and does not use `backend/.venv`.
+For an automatic installation of Python, uv, Node and both application components, use the [module's source installer](../../README.md#install-and-build-from-source). It keeps its own environment in `mfi_ddb_data_adapter/.tools/venvs/` and does not use `backend/.venv`. On Windows, the installer also creates an automatically starting service; an existing deployment can use `setup.bat service-install` as administrator. The production entry point is `uvicorn app.service:create_app --factory --host 127.0.0.1 --port 3000 --workers 1`; it serves the built UI and mounts this API at `/api`, running the backend lifespan exactly once. See [service setup, persistence and permissions](../../README.md#convert-an-existing-windows-installation).
 
 **Manual backend-only installation** (after installing [uv](https://docs.astral.sh/uv/getting-started/installation/)):
 

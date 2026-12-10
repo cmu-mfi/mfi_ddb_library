@@ -27,12 +27,12 @@ bash mfi_ddb_data_adapter/setup.sh start
 ```
 
 ```bat
-rem Windows
+rem Windows: administrator terminal; installs and starts the Windows service
 .\mfi_ddb_data_adapter\setup.bat
-.\mfi_ddb_data_adapter\setup.bat start
+.\mfi_ddb_data_adapter\setup.bat service-status
 ```
 
-Open `http://127.0.0.1:3000` for the UI and `http://127.0.0.1:8000/docs` for the API. See the [module README](../README.md) for supported systems, custom ports, verification, persistence, and protocol-specific dependencies.
+Open `http://127.0.0.1:3000` for the UI. The Windows service exposes the API at `http://127.0.0.1:3000/api/docs`; foreground Linux/macOS exposes it at `http://127.0.0.1:8000/docs`. To convert an existing Windows deployment without replacing its database, run `setup.bat service-install` as administrator after stopping the foreground app. The service automatically starts at boot and retries previously streaming adapters when the remote broker is available. See [Windows service setup and permissions](../README.md#convert-an-existing-windows-installation). See the [module README](../README.md) for supported systems, custom ports, verification, persistence, and protocol-specific dependencies.
 
 ## Docker Setup
 
