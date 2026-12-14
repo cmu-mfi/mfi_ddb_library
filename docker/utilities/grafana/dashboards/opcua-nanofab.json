@@ -1,0 +1,1359 @@
+{
+  "id": null,
+  "uid": "opcua-nanofab-ebeam",
+  "title": "Nanofab | OPC UA E-beam",
+  "description": "Nanofab OPC UA E-beam readings retrieved through MFI DDB RWS Type 1 and Type 2 using the existing Infinity data source.",
+  "tags": [
+    "nanofab",
+    "opcua",
+    "ebeam",
+    "rws"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "30s",
+  "time": {
+    "from": "now-2m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "graphTooltip": 1,
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "rws_source",
+        "label": "RWS source",
+        "type": "datasource",
+        "query": "yesoreyeram-infinity-datasource",
+        "refresh": 1,
+        "current": {
+          "text": "Infinity",
+          "value": "PD0067CAD9A63E081"
+        },
+        "options": [],
+        "multi": false,
+        "includeAll": false,
+        "description": "Existing Infinity data source with the backend JQ parser and access to RWS."
+      },
+      {
+        "name": "rws_url",
+        "label": "RWS URL",
+        "type": "textbox",
+        "query": "http://172.26.167.252:8000/mfi-ddb",
+        "current": {
+          "text": "http://172.26.167.252:8000/mfi-ddb",
+          "value": "http://172.26.167.252:8000/mfi-ddb"
+        },
+        "options": [],
+        "hide": 0,
+        "description": "RWS base URL reachable from the Grafana server, without a trailing slash. The default is the current lab PC."
+      },
+      {
+        "name": "rws_user",
+        "label": "RWS user",
+        "type": "textbox",
+        "query": "monish",
+        "current": {
+          "text": "monish",
+          "value": "monish"
+        },
+        "options": [],
+        "hide": 0,
+        "description": "User registered in MDS and authorized to read the trial."
+      },
+      {
+        "name": "rws_domain",
+        "label": "RWS domain",
+        "type": "textbox",
+        "query": "ANDREW",
+        "current": {
+          "text": "ANDREW",
+          "value": "ANDREW"
+        },
+        "options": [],
+        "hide": 0,
+        "description": "Case-sensitive domain registered for this RWS user."
+      },
+      {
+        "name": "trial_name",
+        "label": "Trial name",
+        "type": "textbox",
+        "query": "trial_001",
+        "current": {
+          "text": "trial_001",
+          "value": "trial_001"
+        },
+        "options": [],
+        "hide": 0,
+        "description": "Exact OPC UA trial name from the stored historian birth message."
+      },
+      {
+        "name": "topic_prefix",
+        "label": "Historian topic prefix",
+        "type": "textbox",
+        "query": "mfi-v1.0-historian/CMU/Machine Shop/Objects",
+        "current": {
+          "text": "mfi-v1.0-historian/CMU/Machine Shop/Objects",
+          "value": "mfi-v1.0-historian/CMU/Machine Shop/Objects"
+        },
+        "options": [],
+        "hide": 0,
+        "description": "Exact historian prefix, without a trailing slash. Samples from other prefixes are excluded."
+      },
+      {
+        "name": "trial_uuid",
+        "label": "Trial",
+        "type": "query",
+        "datasource": {
+          "type": "yesoreyeram-infinity-datasource",
+          "uid": "${rws_source}"
+        },
+        "query": {
+          "queryType": "infinity",
+          "refId": "variable",
+          "infinityQuery": {
+            "refId": "variable",
+            "datasource": {
+              "type": "yesoreyeram-infinity-datasource",
+              "uid": "${rws_source}"
+            },
+            "type": "json",
+            "source": "url",
+            "parser": "jq-backend",
+            "format": "table",
+            "url": "${rws_url}/type1",
+            "url_options": {
+              "method": "POST",
+              "body_type": "raw",
+              "body_content_type": "application/json",
+              "headers": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "data": "{\n  \"user_id\": ${rws_user:doublequote},\n  \"user_domain\": ${rws_domain:doublequote},\n  \"trial_id\": ${trial_name:doublequote},\n  \"time_start\": \"1970-01-01T00:00:00Z\",\n  \"time_end\": \"${__to:date:iso}\",\n  \"data_format\": \"json\"\n}"
+            },
+            "root_selector": "if .status != \"success\" then error(.message // \"RWS trial search failed\") else . end\n| [(.trials // [])[]\n   | select(any(.data_topics[]?; startswith(${topic_prefix:doublequote} + \"/\")))]\n| if length == 0 then\n    [{__text: \"No registered OPC UA trial\", __value: \"00000000-0000-0000-0000-000000000000\"}]\n  else map({__text: (.trial_name + \" / \" + .birth_timestamp), __value: .uuid}) end",
+            "columns": [
+              {
+                "selector": "__text",
+                "text": "__text",
+                "type": "string"
+              },
+              {
+                "selector": "__value",
+                "text": "__value",
+                "type": "string"
+              }
+            ],
+            "filters": []
+          }
+        },
+        "current": {
+          "text": "No registered OPC UA trial",
+          "value": "00000000-0000-0000-0000-000000000000"
+        },
+        "refresh": 2,
+        "options": [],
+        "hide": 0,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "allowCustomValue": false,
+        "description": "RWS Type 1 finds registered historian trials. The placeholder is not a real trial UUID."
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "CMU / Machine Shop / Objects",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "description": "OPC UA signals stored by the Nanofab deployment.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples"
+        },
+        "overrides": []
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**E-beam monitor** · `EBeam_Freq` · `EBeam_Q` · `EBeam_Rate`\n\nSelect a registered run in **Trial**. The trial table below shows what RWS can find for the selected user, name, and historian prefix. If no trial is registered, retrieval panels can report “Trial not found” until its metadata is available.\n\nReadings, counts, and statistics describe the samples returned by RWS in the selected time range. Frequency and rate retain their reported values; physical units are not configured. Sample age is measured from now."
+      }
+    },
+    {
+      "id": 12,
+      "title": "Registered trials | RWS Type 1",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 6
+      },
+      "description": "Trials discoverable by RWS for the selected name, user, and historian prefix. This table stays available when the trial is not registered.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "${rws_source}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "${rws_source}"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "jq-backend",
+          "format": "table",
+          "url": "${rws_url}/type1",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "headers": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "data": "{\n  \"user_id\": ${rws_user:doublequote},\n  \"user_domain\": ${rws_domain:doublequote},\n  \"trial_id\": ${trial_name:doublequote},\n  \"time_start\": \"1970-01-01T00:00:00Z\",\n  \"time_end\": \"${__to:date:iso}\",\n  \"data_format\": \"json\"\n}"
+          },
+          "root_selector": "if .status != \"success\" then error(.message // \"RWS trial search failed\") else . end\n| [(.trials // [])[]\n   | select(any(.data_topics[]?; startswith(${topic_prefix:doublequote} + \"/\")))]\n| if length == 0 then\n    [{status: \"No registered OPC UA trial for this user and name\",\n      trial: ${trial_name:doublequote}, user: ${rws_user:doublequote}, domain: ${rws_domain:doublequote},\n      uuid: \"\", project: \"\", birth: \"\", topics: ${topic_prefix:doublequote}}]\n  else map({status: \"Registered; select this run in Trial\",\n      trial: .trial_name, user: ${rws_user:doublequote}, domain: ${rws_domain:doublequote},\n      uuid: .uuid, project: (.project_name // \"\"), birth: .birth_timestamp,\n      topics: ((.data_topics // []) | join(\"; \"))}) end",
+          "columns": [
+            {
+              "selector": "status",
+              "text": "Status",
+              "type": "string"
+            },
+            {
+              "selector": "trial",
+              "text": "Trial name",
+              "type": "string"
+            },
+            {
+              "selector": "uuid",
+              "text": "Trial UUID",
+              "type": "string"
+            },
+            {
+              "selector": "project",
+              "text": "Project name",
+              "type": "string"
+            },
+            {
+              "selector": "user",
+              "text": "RWS user",
+              "type": "string"
+            },
+            {
+              "selector": "domain",
+              "text": "RWS domain",
+              "type": "string"
+            },
+            {
+              "selector": "birth",
+              "text": "Birth timestamp",
+              "type": "string"
+            },
+            {
+              "selector": "topics",
+              "text": "Data topics",
+              "type": "string"
+            }
+          ],
+          "filters": []
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true,
+            "inspect": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      }
+    },
+    {
+      "id": 2,
+      "title": "E-beam frequency | Latest in range",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Latest numeric EBeam_Freq value returned by RWS in the selected range. See the readings table for its timestamp.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No RWS samples",
+          "unit": "none",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "${rws_source}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "${rws_source}"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "jq-backend",
+          "format": "table",
+          "url": "${rws_url}/type2",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "headers": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "data": "{\n  \"user_id\": ${rws_user:doublequote},\n  \"user_domain\": ${rws_domain:doublequote},\n  \"trial_uuid\": ${trial_uuid:doublequote},\n  \"time_start\": \"${__from:date:iso}\",\n  \"time_end\": \"${__to:date:iso}\",\n  \"data_format\": \"json\"\n}"
+          },
+          "root_selector": "def timestamp_ms:\n  capture(\"^(?<base>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\\\\.(?<fraction>[0-9]+))?(?<offset>Z|[+-][0-9]{2}:[0-9]{2})?$\") as $_parts\n  | ($_parts.offset // \"Z\") as $_zone\n  | (if $_zone == \"Z\" then 0\n     else ((($_zone[1:3] | tonumber) * 3600 + ($_zone[4:6] | tonumber) * 60)\n           * (if $_zone[0:1] == \"-\" then -1 else 1 end)) end) as $_offset\n  | (((($_parts.base + \"Z\") | fromdateiso8601)\n       + ((\"0.\" + ($_parts.fraction // \"0\")) | tonumber) - $_offset) * 1000);\ndef iso_timestamp:\n  if test(\"(Z|[+-][0-9]{2}:[0-9]{2})$\") then . else . + \"Z\" end;\n\nif .status != \"success\" then error(.message // \"RWS request failed\") else . end\n| ${topic_prefix:doublequote} as $_prefix\n| ($_prefix | split(\"/\") | .[3:] | join(\"/\")) as $_component\n| (.data.metadata.metadata.adapter.attributes[$_component] // {}) as $_attributes\n| now as $_now\n| [\n    (.data.data // {}) | to_entries[]\n    | select(.key | startswith($_prefix + \"/\"))\n    | .key as $_topic\n    | ($_topic | ltrimstr($_prefix + \"/\")) as $_signal\n    | .value[]\n    | select(has(\"value\") and (.timestamp | type == \"string\"))\n    | (.timestamp | timestamp_ms) as $_time_ms\n    | select($_time_ms >= ${__from} and $_time_ms <= ${__to})\n    | {\n        time: (.timestamp | iso_timestamp), time_ms: $_time_ms,\n        signal: $_signal, component: $_component, topic: $_topic,\n        value: (.value | tostring), value_type: (.value | type),\n        number: (if (.value | type) == \"number\" then .value else null end),\n        age: ($_now - $_time_ms / 1000),\n        node_id: ($_attributes.node_ids[$_signal] // \"\"),\n        endpoint: ($_attributes.opcua.endpoint // \"\")\n      }\n  ]\n| group_by(.topic)\n| [\n    .[] | sort_by(.time_ms) as $_samples\n    | ([$_samples[].number | select(. != null)]) as $_numbers\n    | {\n        samples: ($_samples | length),\n        first: $_samples[0].time, last: $_samples[-1].time,\n        minimum: (if ($_numbers | length) > 0 then ($_numbers | min) else null end),\n        maximum: (if ($_numbers | length) > 0 then ($_numbers | max) else null end),\n        mean: (if ($_numbers | length) > 0 then ($_numbers | add / length) else null end)\n      } as $_summary\n    | range(0; $_samples | length) as $_index\n    | $_samples[$_index] + $_summary + {\n        latest: (if $_index == ($_samples | length) - 1 then \"yes\" else \"no\" end)\n      }\n  ]\n| sort_by(.time_ms, .signal) as $_rows\n| [\n    range(0; $_rows | length) as $_index\n    | $_rows[$_index] + {\n        recent: (if $_index >= (($_rows | length) - 300) then \"yes\" else \"no\" end)\n      }\n  ]",
+          "columns": [
+            {
+              "selector": "time",
+              "text": "Time",
+              "type": "timestamp"
+            },
+            {
+              "selector": "signal",
+              "text": "Signal",
+              "type": "string"
+            },
+            {
+              "selector": "value",
+              "text": "Value",
+              "type": "string"
+            },
+            {
+              "selector": "number",
+              "text": "Numeric value",
+              "type": "number"
+            },
+            {
+              "selector": "value_type",
+              "text": "Value type",
+              "type": "string"
+            },
+            {
+              "selector": "component",
+              "text": "Component",
+              "type": "string"
+            },
+            {
+              "selector": "topic",
+              "text": "Historian topic",
+              "type": "string"
+            },
+            {
+              "selector": "node_id",
+              "text": "OPC UA node ID",
+              "type": "string"
+            },
+            {
+              "selector": "endpoint",
+              "text": "OPC UA endpoint",
+              "type": "string"
+            },
+            {
+              "selector": "latest",
+              "text": "Latest",
+              "type": "string"
+            },
+            {
+              "selector": "age",
+              "text": "Sample age",
+              "type": "number"
+            },
+            {
+              "selector": "samples",
+              "text": "Returned samples",
+              "type": "number"
+            },
+            {
+              "selector": "first",
+              "text": "First recorded at",
+              "type": "timestamp"
+            },
+            {
+              "selector": "last",
+              "text": "Last recorded at",
+              "type": "timestamp"
+            },
+            {
+              "selector": "minimum",
+              "text": "Minimum",
+              "type": "number"
+            },
+            {
+              "selector": "maximum",
+              "text": "Maximum",
+              "type": "number"
+            },
+            {
+              "selector": "mean",
+              "text": "Mean",
+              "type": "number"
+            },
+            {
+              "selector": "recent",
+              "text": "Recent",
+              "type": "string"
+            }
+          ],
+          "filters": []
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Signal",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "EBeam_Freq"
+                  }
+                }
+              },
+              {
+                "fieldName": "Latest",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "yes"
+                  }
+                }
+              }
+            ],
+            "match": "all",
+            "type": "include"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Numeric value"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "E-beam Q | Latest in range",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 10,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Latest numeric EBeam_Q value returned by RWS in the selected range. See the readings table for its timestamp.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No RWS samples",
+          "unit": "none",
+          "decimals": 6,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 2,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Signal",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "EBeam_Q"
+                  }
+                }
+              },
+              {
+                "fieldName": "Latest",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "yes"
+                  }
+                }
+              }
+            ],
+            "match": "all",
+            "type": "include"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Numeric value"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "E-beam rate | Latest in range",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Latest numeric EBeam_Rate value returned by RWS in the selected range. See the readings table for its timestamp.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No RWS samples",
+          "unit": "none",
+          "decimals": 8,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 2,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Signal",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "EBeam_Rate"
+                  }
+                }
+              },
+              {
+                "fieldName": "Latest",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "yes"
+                  }
+                }
+              }
+            ],
+            "match": "all",
+            "type": "include"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Numeric value"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Newest sample | Age now",
+      "type": "stat",
+      "gridPos": {
+        "x": 18,
+        "y": 10,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Seconds since the newest sample returned by RWS in the selected range, measured from now. This is not a connection-status check.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No RWS samples",
+          "unit": "s",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "min"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 2,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Sample age"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "E-beam frequency | Trend",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 8,
+        "h": 9
+      },
+      "description": "EBeam_Freq samples returned by RWS, sorted by timestamp. No client-side averaging, zero filling, or timestamp reconstruction is applied.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No RWS samples",
+          "unit": "none",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "auto",
+            "pointSize": 3,
+            "spanNulls": false,
+            "insertNulls": true,
+            "axisPlacement": "auto",
+            "axisLabel": "Reported value",
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          },
+          "displayName": "EBeam_Freq"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 2,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Signal",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "EBeam_Freq"
+                  }
+                }
+              }
+            ],
+            "match": "all",
+            "type": "include"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "Numeric value"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "E-beam Q | Trend",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 8,
+        "y": 14,
+        "w": 8,
+        "h": 9
+      },
+      "description": "EBeam_Q samples returned by RWS, sorted by timestamp. No client-side averaging, zero filling, or timestamp reconstruction is applied.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No RWS samples",
+          "unit": "none",
+          "decimals": 6,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "auto",
+            "pointSize": 3,
+            "spanNulls": false,
+            "insertNulls": true,
+            "axisPlacement": "auto",
+            "axisLabel": "Reported value",
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          },
+          "displayName": "EBeam_Q"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 2,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Signal",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "EBeam_Q"
+                  }
+                }
+              }
+            ],
+            "match": "all",
+            "type": "include"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "Numeric value"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "E-beam rate | Trend",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 16,
+        "y": 14,
+        "w": 8,
+        "h": 9
+      },
+      "description": "EBeam_Rate samples returned by RWS, sorted by timestamp. No client-side averaging, zero filling, or timestamp reconstruction is applied.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No RWS samples",
+          "unit": "none",
+          "decimals": 8,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "auto",
+            "pointSize": 3,
+            "spanNulls": false,
+            "insertNulls": true,
+            "axisPlacement": "auto",
+            "axisLabel": "Reported value",
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          },
+          "displayName": "EBeam_Rate"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 2,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Signal",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "EBeam_Rate"
+                  }
+                }
+              }
+            ],
+            "match": "all",
+            "type": "include"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "Numeric value"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Latest readings | All RWS fields",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 8
+      },
+      "description": "Latest values from the shared RWS Type 2 response. Node IDs and endpoint are shown when present in the trial birth metadata.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No RWS samples",
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "Signal",
+            "desc": false
+          }
+        ]
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 2,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Latest",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "yes"
+                  }
+                }
+              }
+            ],
+            "match": "all",
+            "type": "include"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Signal",
+                "Time",
+                "Value",
+                "Value type",
+                "Component",
+                "Historian topic",
+                "OPC UA node ID",
+                "OPC UA endpoint"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Sample coverage | Returned by RWS",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 7
+      },
+      "description": "Counts, first/last timestamps, and numeric statistics for the samples RWS returned. These are not counts of every row stored in Timescale.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No RWS samples",
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sample age"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "Signal",
+            "desc": false
+          }
+        ]
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 2,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Latest",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "yes"
+                  }
+                }
+              }
+            ],
+            "match": "all",
+            "type": "include"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Signal",
+                "Returned samples",
+                "First recorded at",
+                "Last recorded at",
+                "Sample age",
+                "Minimum",
+                "Maximum",
+                "Mean"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Recent readings | Latest 300 RWS samples",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 10
+      },
+      "description": "The latest 300 samples in the shared RWS response, with original values, timestamps and historian topics.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No RWS samples",
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "Time",
+            "desc": true
+          }
+        ]
+      },
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "panelId": 2,
+          "withTransforms": false,
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "filters": [
+              {
+                "fieldName": "Recent",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "yes"
+                  }
+                }
+              }
+            ],
+            "match": "all",
+            "type": "include"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "Signal",
+                "Value",
+                "Value type",
+                "Component",
+                "Historian topic",
+                "OPC UA node ID"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "links": []
+}

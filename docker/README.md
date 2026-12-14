@@ -183,6 +183,47 @@ Each service directory contains configuration files that need to be edited befor
 - `blob/dws-config.yaml` - Blob DWS configuration
 - `metadata-rws/*.ini`, `*.yaml` - Metadata store and RWS configurations
 
+### Nanofab OPC UA dashboard
+
+[`utilities/grafana/dashboards/opcua-nanofab.json`](utilities/grafana/dashboards/opcua-nanofab.json)
+uses the existing Infinity data source's backend JQ parser to retrieve readings
+through RWS. Type 1 discovers registered trials; all reading panels share one
+Type 2 response for the selected trial UUID and time range. It includes latest
+readings and separate trends for `EBeam_Freq`, `EBeam_Q`, and `EBeam_Rate`, sample
+age, statistics, and the latest 300 returned samples. Tables preserve numeric,
+text, boolean, and JSON values, timestamps, component paths, and full historian
+topics. OPC UA node IDs and endpoint are shown when available in birth metadata.
+Frequency and rate retain their reported values without assuming physical units.
+
+Select the existing Infinity data source in **RWS source** and set **RWS URL**
+to a base URL reachable from the Grafana server, without a trailing slash.
+The default is `http://172.26.167.252:8000/mfi-ddb` on the current lab PC;
+`http://mfi-rws-app:8000/mfi-ddb` can be used when Grafana shares the RWS Docker
+network. Use the registered **RWS user** and case-sensitive **RWS domain**
+(lab defaults: `monish` / `ANDREW`). **Trial name** defaults to `trial_001`,
+matching the OPC UA historian birth record in KV. Select the intended run in
+**Trial**. **Historian topic prefix** defaults to
+`mfi-v1.0-historian/CMU/Machine Shop/Objects` and excludes unrelated topics.
+
+RWS requires the user and trial to exist in the Metadata Store and the historian
+DWS to be reachable. The **Registered trials** table reports missing trial
+metadata; a corresponding Type 2 request can return `Trial not found` until
+registration is complete. A birth message stored in KV alone is insufficient.
+This dashboard does not register users, create trials, replay MQTT messages, or
+change the Metadata Store. Trial discovery searches from 1970 through the selected
+range's end so an older birth remains selectable.
+
+Import the JSON through Grafana, or add it to the existing mounted dashboard
+directory for file provisioning. Use dashboard UID `opcua-nanofab-ebeam` and keep
+existing dashboard files in place. No container restart is needed to import it.
+The default window is two minutes with a 30-second refresh to keep raw RWS history
+requests small. Charts display the samples RWS returns; coverage counts and
+statistics describe that response. Timestamp precision, pagination, and retrieval
+completeness depend on the deployed RWS and DWS versions. The dashboard does not
+query PostgreSQL directly and needs no database credentials. Sample age is
+measured from now, including for historical ranges; it does not indicate whether
+the OPC UA connection is currently active.
+
 ## Ports Reference
 
 | Port | Service |
