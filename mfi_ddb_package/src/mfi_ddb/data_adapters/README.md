@@ -18,6 +18,9 @@ Data Adapters are the objects that represent the data that needs to be streamed.
 
 ## Available Data Adapters
 
+* [Aconity](aconity.py)
+* [WebSocket](websocket.py)
+
 * [ROS](src/mfi_ddb/data_adapters/mtconnect.py)
 * [ROS Files](src/mfi_ddb/data_adapters/ros_files.py)
 * [Local Files](src/mfi_ddb/data_adapters/local_files.py)
@@ -27,6 +30,42 @@ Data Adapters are the objects that represent the data that needs to be streamed.
 * [key_value](src/mfi_ddb/data_adapters/key_value.py)
 * [ModbusTCP](src/mfi_ddb/data_adapters/modbus_tcp.py)
 * [OPC UA](src/mfi_ddb/data_adapters/opcua.py) - see [OPC UA auto-discovery](#opc-ua-auto-discovery)
+
+## Aconity and WebSocket adapters
+
+* **Aconity** uses the official AconitySTUDIO Python client for authenticated REST/WebSocket
+  access. Install the vendor's compatible client into the same environment as `mfi_ddb`:
+  `uv pip install /path/to/AconitySTUDIOpy-<version>-py2.py3-none-any.whl`.
+  Obtain the wheel from [Aconity's client downloads](https://bitbucket.org/ac3d_studio/aconitystudio_python-client/downloads/)
+  or the lab administrator. The vendor wheel is not bundled with this package.
+* **WebSocket** uses the included `websocket-client` dependency for servers that accept
+  `{"action": "subscribe", "topic": "State"}` subscription messages and send JSON objects
+  containing a `topic` field. This is a specific message protocol; arbitrary WebSocket
+  servers may require changes to their subscription format. It does not perform the
+  Aconity client's REST login; use **Aconity** for the native machine connection.
+
+Start with [`aconity.yaml`](../../../examples/configs/data_adapters/aconity.yaml) or
+[`websocket.yaml`](../../../examples/configs/data_adapters/websocket.yaml). Replace example
+addresses and credentials with the machine's actual settings. Use the adapter names
+`Aconity` and `WebSocket` in the Adapter App. Both recommend the `historian` topic family.
+Do not commit real passwords in configuration files.
+
+For Aconity, preserve topic capitalization: `State` and `Positioning` use `type: data`;
+`task` uses `type: event`. `task` contains reports of machine tasks, not a command to
+start a job. Subscribing only reads the reported information. Actual available signals
+and events depend on the machine and AconitySTUDIO version.
+
+Both adapters register components before connecting, flatten nested objects into keys
+such as `data/data_0/value`, and notify streamers when frames arrive. Numeric and boolean
+strings become values; type labels such as `int` remain text. `queue_size` (default 10,
+positive integer) bounds each component's pending frames and drops the oldest on overflow.
+`get_data()` takes one pending frame per component. The WebSocket adapter supports a
+trailing `/#` topic match locally, provided the server supports the subscription too.
+
+If connection fails, check the URL, network access, credentials and timeout. The Aconity
+adapter requires successful authentication and topic subscriptions before startup returns.
+Neither adapter implements automatic reconnection; recreate it after a dropped connection.
+Test against the lab machine before relying on a particular topic or client version.
 
 ## OPC UA auto-discovery
 

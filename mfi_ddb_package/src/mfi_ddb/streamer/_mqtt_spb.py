@@ -2,6 +2,9 @@ import time
 from typing import Dict
 
 from mfi_ddb.streamer.mqtt_spb_wrapper import MqttSpbEntityDevice
+from mfi_ddb.streamer.mqtt_spb_wrapper.src.mqtt_spb_wrapper.spb_protobuf import (
+    getValueDataType,
+)
 from mfi_ddb.topic_families.base import BaseTopicFamily
 from mfi_ddb.utils.exceptions import ConfigError
 
@@ -127,12 +130,21 @@ class MqttSpb:
                     f"{self._topic_family.topic_family_name} not compatible with MqttSpb"
                 )
 
-            for key in input_values:
-                # TODO: Add the fix below to the custom mqtt_spb_wrapper class
-                data_item_prefix = "DATA/" + key
-                self._components[component_id].data.set_value(data_item_prefix, input_values[key])
+            component = self._components[component_id]
+            metrics = component.data
+            for key, value in input_values.items():
+                name = f"DATA/{key}"
+                # State fields can change type between samples. Recreate the metric
+                # so the serializer uses the datatype of the current value.
+                if (
+                    name in metrics
+                    and not isinstance(value, list)
+                    and metrics[name].spb_data_type != getValueDataType(value)
+                ):
+                    metrics.remove_value(name)
+                metrics.set_value(name, value)
 
-            self._components[component_id].publish_data()
+            component.publish_data()
             print(f"Data published for component {component_id}")
 
     def disconnect(self):
