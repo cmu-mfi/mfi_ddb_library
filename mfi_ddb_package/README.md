@@ -38,6 +38,13 @@ python -m venv .venv
 pip install .
 ```
 
+## Aconity and WebSocket data sources
+
+The package includes **Aconity** (official AconitySTUDIO client) and **WebSocket**
+(JSON topic messages) adapters. Both support event-driven historian streaming.
+The Aconity adapter additionally requires a separately installed vendor client.
+See [setup, protocol details and example configurations](./src/mfi_ddb/data_adapters/README.md#aconity-and-websocket-adapters).
+
 ## Concept
 
 ```mermaid

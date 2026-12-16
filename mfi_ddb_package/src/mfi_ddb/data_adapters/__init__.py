@@ -1,3 +1,4 @@
+from .aconity import AconityDataAdapter as AconityDataAdapter
 from .base import BaseDataAdapter as BaseDataAdapter
 from .grpc import GrpcDataAdapter as GrpcDataAdapter
 from .key_value import KvDataAdapter as KvDataAdapter
@@ -9,3 +10,4 @@ from .opcua import OpcuaDataAdapter as OpcuaDataAdapter
 from .ros import RosDataAdapter as RosDataAdapter
 from .ros2 import Ros2DataAdapter as Ros2DataAdapter
 from .ros_files import RosFilesDataAdapter as RosFilesDataAdapter
+from .websocket import WebSocketDataAdapter as WebSocketDataAdapter
