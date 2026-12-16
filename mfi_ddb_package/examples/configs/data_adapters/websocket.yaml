@@ -17,4 +17,4 @@ topics:
     type: "data"          # Periodic axis coordinate data
   - component_id: "aconity_tasks"
     topic: "task"
-    type: "event" 
+    type: "event"
