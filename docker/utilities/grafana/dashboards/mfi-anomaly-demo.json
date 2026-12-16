@@ -1,0 +1,894 @@
+{
+  "id": null,
+  "uid": "mfi-anomaly-demo",
+  "title": "MFI \u2022 Simulated anomalies & AI verification",
+  "description": "Live and completed mock MQTT anomaly cycles. Timescale SQL is independent of RWS/MCP, allowing numerical verification of AI evidence.",
+  "tags": [
+    "mfi",
+    "demo",
+    "simulated",
+    "rag",
+    "anomalies"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "timezone": "utc",
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "AI assistant",
+      "url": "http://localhost:8000/mfi-ddb/ai/ui",
+      "type": "link",
+      "targetBlank": true
+    },
+    {
+      "title": "Adapter app",
+      "url": "http://localhost:3001",
+      "type": "link",
+      "targetBlank": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "component",
+        "label": "Data stream",
+        "type": "custom",
+        "query": "Live stream : mock_demo_live,Completed capture : mock_demo_snapshot",
+        "current": {
+          "text": "Live stream",
+          "value": "mock_demo_live"
+        },
+        "options": [
+          {
+            "text": "Live stream",
+            "value": "mock_demo_live",
+            "selected": true
+          },
+          {
+            "text": "Completed capture",
+            "value": "mock_demo_snapshot",
+            "selected": false
+          }
+        ],
+        "multi": false,
+        "includeAll": false,
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Simulated faults \u2014 compare Grafana with the AI assistant",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Scripted simulation, not a predictive-maintenance model.** Each 90-second cycle: **normal 0\u201320s \u2192 heat/vibration 20\u201345s \u2192 pressure/Wi-Fi fault 45\u201360s \u2192 recovery 60\u201380s \u2192 normal 80\u201390s**.\n\n[Open AI assistant](http://localhost:8000/mfi-ddb/ai/ui) \u00b7 Select **Live stream** for ongoing data or use the completed-capture URL printed by `start_demo.py` for an exact RAG/Grafana comparison. All times in UTC. Red temperature/vibration lines mark 32 \u00b0C / 2.5 mm/s. The anomaly marker is a deterministic threshold flag (temperature >32, vibration >2.5, or pressure <4 bar)."
+      }
+    },
+    {
+      "id": 2,
+      "title": "Mean temperature",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT avg(value_num) AS value FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'temperature_c')",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 3,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "title": "Peak temperature",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 5,
+        "y": 4,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT max(value_num) AS value FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'temperature_c')",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 3,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "title": "Peak vibration",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 4,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT max(value_num) AS value FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'vibration_mm_s')",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:mm/s",
+          "decimals": 3,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "title": "Minimum pressure",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 4,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT min(value_num) AS value FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'pressure_bar')",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:bar",
+          "decimals": 3,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "title": "Anomalous samples",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 4,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT sum(value_num) AS value FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'anomaly_active')",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 3,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "title": "Temperature (\u00b0C) \u2014 threshold 32",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT time AS \"time\", value_num AS \"temperature_c\" FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'temperature_c') ORDER BY time",
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 32
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "min",
+            "mean",
+            "max"
+          ]
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Vibration (mm/s) \u2014 threshold 2.5",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT time AS \"time\", value_num AS \"vibration_mm_s\" FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'vibration_mm_s') ORDER BY time",
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:mm/s",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 2.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "min",
+            "mean",
+            "max"
+          ]
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Motor current (A)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT time AS \"time\", value_num AS \"motor_current_a\" FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'motor_current_a') ORDER BY time",
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "amp",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "min",
+            "mean",
+            "max"
+          ]
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Pressure (bar) \u2014 low below 4",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 16,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT time AS \"time\", value_num AS \"pressure_bar\" FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'pressure_bar') ORDER BY time",
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:bar",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 4
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "min",
+            "mean",
+            "max"
+          ]
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Wi-Fi RSSI (dBm)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 16,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT time AS \"time\", value_num AS \"AV WiFi RSSI (dBm)\" FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'AV WiFi RSSI (dBm)') ORDER BY time",
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dBm",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "min",
+            "mean",
+            "max"
+          ]
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Threshold anomaly marker: 1 = flagged",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT time AS \"time\", value_num AS \"anomaly_active\" FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'anomaly_active') ORDER BY time",
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "min",
+            "mean",
+            "max"
+          ]
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Injected scenario timeline",
+      "type": "state-timeline",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 23,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT time AS \"time\", value_text AS phase FROM timeseries_data WHERE $__timeFilter(time) AND topic=concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'scenario_phase') ORDER BY time",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "normal": {
+                  "text": "Normal",
+                  "color": "green"
+                },
+                "overheating": {
+                  "text": "Overheating / vibration",
+                  "color": "red"
+                },
+                "pressure_drop": {
+                  "text": "Pressure / Wi-Fi fault",
+                  "color": "purple"
+                },
+                "recovery": {
+                  "text": "Recovering",
+                  "color": "orange"
+                },
+                "normal_tail": {
+                  "text": "Normal",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "rowHeight": 0.8,
+        "tooltip": {
+          "mode": "single"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Verification table \u2014 compare sample counts, values and extreme timestamps with AI evidence",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "mfi-demo-timescale"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "mfi-demo-timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT substring(topic from '/data/(.*)$') AS signal, count(*) AS samples, min(value_num) AS minimum, avg(value_num) AS mean, max(value_num) AS maximum, (array_agg(time ORDER BY value_num ASC, time))[1] AS minimum_at, (array_agg(time ORDER BY value_num DESC, time))[1] AS maximum_at FROM timeseries_data WHERE $__timeFilter(time) AND topic IN (concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'temperature_c'), concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'vibration_mm_s'), concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'motor_current_a'), concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'pressure_bar'), concat(concat('mfi-v1.0-historian/CMU/AI_Demo/', ${component:sqlstring}, '/data/'), 'anomaly_active')) AND value_num IS NOT NULL GROUP BY topic ORDER BY signal",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 5,
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

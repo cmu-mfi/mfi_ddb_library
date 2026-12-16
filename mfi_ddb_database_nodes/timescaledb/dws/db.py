@@ -115,7 +115,8 @@ class TimeScaleReader:
 
         Wildcard topic filters are expanded here as well so callers can page over
         a whole family of topics. Ordering stays time-first to preserve the same
-        cursor shape used by the existing API.
+        cursor shape used by the existing API. Include all rows tied at the
+        boundary timestamp so the next page's time > cursor cannot skip signals.
         """
         topic_clause, topic_param = self._topic_clause(topic)
         token_clause = ""
@@ -131,7 +132,7 @@ class TimeScaleReader:
         WHERE {topic_clause} AND time >= %s AND time <= %s
         {token_clause}
         ORDER BY time ASC
-        LIMIT %s
+        FETCH FIRST %s ROWS WITH TIES
         """
         with self._get_connection() as conn:
             with conn.cursor() as cur:

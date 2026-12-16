@@ -8,9 +8,12 @@ services:
       - "3005:3000"
     profiles:
       - "utilities"
+    networks:
+      - mfi_network
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
       - GF_INSTALL_PLUGINS=yesoreyeram-infinity-datasource
+      - MFI_DEMO_GRAFANA_DB_PASSWORD=${MFI_DEMO_GRAFANA_DB_PASSWORD:-}
     volumes:
       - ./provisioning:/etc/grafana/provisioning
       - ./dashboards:/var/lib/grafana/dashboards

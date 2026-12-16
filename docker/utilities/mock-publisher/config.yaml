@@ -7,7 +7,8 @@ mqtt:
   qos: 0
 
 telemetry:
-  location: "AV Room"
+  location: "SIMULATED AI demo rig"
+  temperature_key: temperature_c
   initial_values:
     temperature: 24.5
     humidity: 65.0
@@ -21,3 +22,17 @@ telemetry:
     battery_drain_max: 0.0005
     rssi_min: -82
     rssi_max: -74
+
+random_seed: 42
+anomalies:
+  enabled: true
+  temperature_rise_c: 18
+  vibration_rise_mm_s: 4
+  current_rise_a: 2.8
+  # One 90-second cycle: baseline, heat/vibration, pressure/Wi-Fi fault, recovery.
+  durations:
+    normal: 20
+    overheating: 25
+    pressure_drop: 15
+    recovery: 20
+    normal_tail: 10

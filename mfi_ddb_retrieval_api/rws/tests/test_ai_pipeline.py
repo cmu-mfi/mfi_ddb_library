@@ -168,6 +168,17 @@ def test_chunks_are_reproducible_and_measurements_are_calculated():
     assert all(c.provenance["source_version"] == version for c in chunks)
 
 
+def test_numeric_summary_locates_an_extreme_outside_the_initial_samples():
+    from datetime import timedelta
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    data = [{"timestamp": (start + timedelta(seconds=i)).isoformat(), "value": 42 if i == 75 else 24} for i in range(100)]
+    summary = numeric_summary(list(reversed(data)))
+    assert summary["maximum"] == 42
+    assert summary["maximum_at"] == (start + timedelta(seconds=75)).isoformat()
+    assert summary["minimum_at"] == start.isoformat()
+    assert summary["mean"] == 24.18
+
+
 def test_chunk_limit_fails_instead_of_silently_dropping_content():
     with pytest.raises(ValueError, match="MAX_CHUNKS"):
         prepare_chunks(

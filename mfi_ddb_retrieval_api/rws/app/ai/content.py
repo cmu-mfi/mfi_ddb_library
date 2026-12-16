@@ -24,16 +24,17 @@ def utc(value):
 
 
 def numeric_summary(points):
-    numbers = [
-        p["value"]
-        for p in points
+    ordered = sorted(points, key=lambda p: utc(p["timestamp"]))
+    numeric_points = [
+        p
+        for p in ordered
         if isinstance(p["value"], (int, float))
         and not isinstance(p["value"], bool)
         and math.isfinite(p["value"])
     ]
+    numbers = [p["value"] for p in numeric_points]
     result = {"sample_count": len(points), "numeric_count": len(numbers)}
     if points:
-        ordered = sorted(points, key=lambda p: utc(p["timestamp"]))
         result.update(
             time_start=ordered[0]["timestamp"],
             time_end=ordered[-1]["timestamp"],
@@ -44,6 +45,8 @@ def numeric_summary(points):
         result.update(
             minimum=min(numbers),
             maximum=max(numbers),
+            minimum_at=min(numeric_points, key=lambda p: p["value"])["timestamp"],
+            maximum_at=max(numeric_points, key=lambda p: p["value"])["timestamp"],
             mean=statistics.fmean(numbers),
             standard_deviation=statistics.pstdev(numbers),
         )
@@ -93,7 +96,7 @@ def prepare_chunks(trial, data, settings):
         "trial": metadata,
         "data": data,
         "embedding": settings.embedding_signature,
-        "pipeline": "trial-rag-v1",
+        "pipeline": "trial-rag-v2",
         "chunk_chars": settings.chunk_chars,
         "overlap": settings.chunk_overlap,
     }

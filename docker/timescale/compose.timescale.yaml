@@ -48,6 +48,8 @@ services:
   timescaledb-dws:
     platform: linux/amd64
     build:
+      platforms:
+        - linux/amd64
       context: ../../mfi_ddb_database_nodes/timescaledb/dws
       dockerfile: Dockerfile
       tags:
